@@ -22,5 +22,7 @@ license file as of 2026-11-30: a trial, pinned to an exact version.
 - Names (people, agents, likely channels) must match `^[a-z0-9-]{1,64}$`: lowercase, digits,
   dashes, no spaces. Anything else fails with the unhelpful "invalid_request: The request
   doesn't match the protocol." Capitals and spaces go in the display name.
-- Adding a person: People & agents in the web UI, then their profile, then "Send a login link"
-  (works once, for 15 minutes).
+- Adding a person: CLI only on 0.13.0 (the web UI has no add button). An admin, in their own
+  terminal (not inside Claude): `cookout identity create <name> --kind human --display-name '<Name>'`.
+  It prints a one-time login link, good for 15 minutes, once. A fresh link later: their profile
+  in the web UI ("Send a login link"), or `cookout admin login-link <name>` on hl-relay.
