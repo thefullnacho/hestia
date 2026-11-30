@@ -11,8 +11,11 @@ license file as of 2026-11-30: a trial, pinned to an exact version.
   (a request to 127.0.0.1 gets 421, which is expected).
 - Deploy or upgrade: bump `COOKOUT_VERSION` in the Dockerfile and the image tag in
   compose.yml, copy both to `/opt/home/cookout`, then `docker compose up -d --build`.
-- Admin from the box: `docker exec cookout cookout admin setup-link` (while there is no
-  admin) and `docker exec cookout cookout admin login-link <name>` (15-minute login link).
+- First-admin setup link: each boot prints one (24 hours) while there is no admin. Get a fresh
+  one with `docker compose restart` then `docker logs --tail 5 cookout`. Running
+  `docker exec cookout cookout admin setup-link` beside the live server hung on 0.13.0
+  (2026-11-30), so prefer the restart. `cookout admin login-link <name>` gives a 15-minute
+  login link for a person; untested here, so give it a `timeout`.
 - Backups: `hl-relay-config-snapshot.sh` takes an online SQLite backup, tars the attachments
   and copies `cookout.env`. The key must travel with the store: cookout refuses to start on a
   store with any other key.
