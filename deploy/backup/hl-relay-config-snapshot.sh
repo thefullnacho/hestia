@@ -64,6 +64,16 @@ if [ "$(docker inspect -f '{{.State.Running}}' adguardhome 2>/dev/null)" = "true
     && [ -s "$DEST/adguard.tar.gz" ] || { warn "adguard capture failed"; rm -f "$DEST/adguard.tar.gz"; }
 fi
 
+# cookout: a consistent SQLite copy via node:sqlite's online backup, plus the attachments and
+# the secrets key. The key must travel with the store: cookout refuses to start on it with any other.
+if [ "$(docker inspect -f '{{.State.Running}}' cookout 2>/dev/null)" = "true" ]; then
+  out="$DEST/cookout"; mkdir -p "$out"
+  docker exec cookout node --no-warnings -e "require('node:sqlite').backup(new (require('node:sqlite').DatabaseSync)('/data/cookout.db'), '/data/snapshot.db').then(()=>{},e=>{console.error(e);process.exit(1)})" \
+    && mv "$HOME_ROOT/cookout/data/snapshot.db" "$out/cookout.db" || warn "cookout db capture failed"
+  [ -d "$HOME_ROOT/cookout/data/assets" ] && tar -C "$HOME_ROOT/cookout/data" -czf "$out/assets.tar.gz" assets
+  cp -a "$HOME_ROOT/cookout/cookout.env" "$out/" || warn "cookout key missing"
+fi
+
 # HA is the irreplaceable one (no self-backup like the *arr apps). Treat its absence as fatal.
 [ -s "$DEST/ha_config.tar.gz" ] || { echo "FATAL: HA config not captured" >&2; exit 1; }
 echo "config-snapshot ok: $STAMP -> $DEST ($(du -sh "$DEST" | cut -f1), $(find "$DEST" -type f | wc -l) files)"
