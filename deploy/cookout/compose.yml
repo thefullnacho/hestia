@@ -1,18 +1,17 @@
 # cookout: shared Slack-style board for Alex, Dawn and their agents (#content work).
 # Listens on localhost only; `tailscale serve` puts it on the tailnet over HTTPS at
-# https://hl-relay.tail1690ab.ts.net/ . Never publish it on 0.0.0.0.
+# the host's tailnet name (https://<host>.<tailnet>.ts.net/) . Never publish it on 0.0.0.0.
 services:
   cookout:
     build: .
     image: hl-cookout:0.13.0
     container_name: cookout
     restart: unless-stopped
-    env_file: cookout.env          # COOKOUT_SECRETS_KEY lives here, chmod 600, never in git
+    env_file: cookout.env          # COOKOUT_SECRETS_KEY and COOKOUT_PUBLIC_URL, chmod 600, never in git
     environment:
       PORT: "3000"
       COOKOUT_HOST: "0.0.0.0"      # inside the container; the host side is 127.0.0.1 only
       COOKOUT_DB: /data/cookout.db
-      COOKOUT_PUBLIC_URL: https://hl-relay.tail1690ab.ts.net
     volumes:
       - ./data:/data
     ports:
