@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Turn a fresh Raspberry Pi 5 into a pilot Hestia box (PHONE-APP.md, "The pilot box").
+# Turn a fresh Raspberry Pi 5 into a pilot Hestia box (PHONE-APP.md, "The pilot box"). It also
+# runs in a Debian container on a household's own server (x86_64 or arm64): see PROXMOX.md.
 #
 # Run on the Pi, as the user the box will run under (not root), from a clone at ~/hestia:
 #   git clone https://github.com/thefullnacho/hestia ~/hestia
@@ -68,11 +69,14 @@ run()  { if [ "$DRY" = 1 ]; then printf '    would run: %s\n' "$*"; else "$@"; f
 # --- 1. the machine ------------------------------------------------------------------------------
 step "1. The machine"
 [ "$(id -u)" != 0 ] || die "run as the box's normal user, not root (it uses sudo where needed)"
-[ "$(uname -m)" = aarch64 ] || die "expected a 64-bit Raspberry Pi OS (aarch64), got $(uname -m)"
+case "$(uname -m)" in
+  aarch64|x86_64) ;;
+  *) die "expected 64-bit Linux (aarch64 or x86_64), got $(uname -m)" ;;
+esac
 if grep -q "Raspberry Pi 5" /proc/device-tree/model 2>/dev/null; then
   ok "$(tr -d '\0' < /proc/device-tree/model)"
 else
-  todo "not a Pi 5 ($(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo unknown)); carrying on"
+  todo "not a Pi 5 ($(tr -d '\0' 2>/dev/null < /proc/device-tree/model || echo unknown)); carrying on"
 fi
 [ "$(realpath "$(dirname "$0")/../..")" = "$(realpath "$REPO")" ] \
   || die "the repo must live at $REPO (the systemd units expect it there)"
@@ -253,7 +257,18 @@ fi
 
 # --- 8. the nightly backup ---------------------------------------------------------------------------
 step "8. Nightly backup to a USB drive labelled $BACKUP_LABEL"
-if ! grep -q "LABEL=$BACKUP_LABEL" /etc/fstab; then
+# In a container there is no USB drive to label: the host mounts a volume at $BACKUP_MNT instead
+# (PROXMOX.md, "The backup volume"). Use it as it is, and never add an automount over it.
+provided_fs=""
+grep -q "LABEL=$BACKUP_LABEL" /etc/fstab \
+  || provided_fs=$(findmnt -no FSTYPE --mountpoint "$BACKUP_MNT" 2>/dev/null | tail -1 || true)
+[ "$provided_fs" != autofs ] || provided_fs=""
+if [ -n "$provided_fs" ]; then
+  [ "$provided_fs" = ext4 ] || die "the volume at $BACKUP_MNT is $provided_fs; it must be ext4 (ownership and rsync -a need it)"
+  run sudo mkdir -p "$BACKUP_MNT/hestia"
+  run sudo chown "$USER:" "$BACKUP_MNT/hestia"
+  ok "backup volume already mounted at $BACKUP_MNT (provided by the host)"
+elif ! grep -q "LABEL=$BACKUP_LABEL" /etc/fstab; then
   run sudo mkdir -p "$BACKUP_MNT"
   if [ "$DRY" = 1 ]; then
     run sudo tee -a /etc/fstab "<<< LABEL=$BACKUP_LABEL $BACKUP_MNT auto nofail,noatime,x-systemd.automount,x-systemd.device-timeout=10s 0 2"
@@ -269,7 +284,9 @@ if ! grep -q "LABEL=$BACKUP_LABEL" /etc/fstab; then
     sudo systemctl daemon-reload
   fi
 fi
-if lsblk -no LABEL 2>/dev/null | grep -qx "$BACKUP_LABEL"; then
+if [ -n "$provided_fs" ]; then
+  :   # handled above
+elif lsblk -no LABEL 2>/dev/null | grep -qx "$BACKUP_LABEL"; then
   fstype=$(lsblk -no LABEL,FSTYPE | awk -v l="$BACKUP_LABEL" '$1 == l {print $2; exit}')
   [ "$fstype" = ext4 ] || die "the $BACKUP_LABEL drive is $fstype; it must be ext4 (ownership and rsync -a need it)"
   # Start the automount now (daemon-reload alone does not) and touch it, so the folder is made on

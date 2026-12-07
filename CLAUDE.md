@@ -57,7 +57,7 @@ bulk-touched. Control those one at a time, by name.
 | `brain/*_store.py` | SQLite stores: records, memory, reminders, threads (chat history), feed (picks and reactions), goals (plans and steps), library (extension passages and their vectors), sightings (identified photos and their labels), all in `hestia.db` |
 | `brain/voice/` | Whisper STT, Chatterbox-Turbo TTS, Piper CPU fallback. Separate venv and pyproject |
 | `deploy/firewall/` | The network guard: the tailnet address answers only through Tailscale (an nftables table of its own) |
-| `deploy/pilot/` | A pilot household's Pi 5: `setup.sh` (phone mode, EmbeddingGemma on CPU, their own tailnet), the nightly USB backup, the runbook |
+| `deploy/pilot/` | A pilot household's Pi 5: `setup.sh` (phone mode, EmbeddingGemma on CPU, their own tailnet), the nightly USB backup, the runbook; `PROXMOX.md` for the same in a container on a household's own server |
 | `deploy/systemd/` | Units and timers: brain, ollama, briefing, journal, feed, reminders, garden-watch, puppy-watch, box-watch, backup, whisper, chatterbox, piper |
 | `benchmarks/`, `brain/eval_*.py` | Model evaluation. `MODEL_EVAL.md` records results |
 

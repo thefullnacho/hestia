@@ -8,6 +8,9 @@ What runs on it: the brain in phone mode, Ollama on the CPU for EmbeddingGemma o
 library), and a nightly backup to a USB drive. No chat model. No Home Assistant unless the
 household has devices worth it (added by hand). No feed and no web search by default.
 
+A household that already runs a Proxmox server can host the same thing in a container instead of a
+Pi: PROXMOX.md, written so their own agent can work through it with them.
+
 ## What you need
 
 - A Raspberry Pi 5 (8 GB is plenty), its official 27 W power supply, and an NVMe SSD on an NVMe
