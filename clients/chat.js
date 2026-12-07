@@ -12,7 +12,7 @@ const MIGRATED_KEY = 'hestia.threads.migrated.v1';
 // One-tap starters on an empty conversation. `view` opens a no-model view instead of asking
 // the brain; `fill` puts words in the box and waits for the rest.
 const QUICK = [
-  { label: "What's due today?", view: 'today', hint: 'no AI' },
+  { label: "What's due today?", view: 'today', hint: 'instant' },
   { label: "How's the garden doing?", ask: "How's the garden doing?" },
   { label: 'Weather tomorrow', ask: "What's the weather tomorrow?" },
   { label: 'Lights off…', fill: 'Turn off the ' },

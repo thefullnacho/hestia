@@ -189,6 +189,8 @@ run mkdir -p "$UNITS/hestia-brain.service.d" "$UNITS/hestia-ollama.service.d" "$
 prev="$UNITS/hestia-brain.service.d/pilot.conf"
 [ -n "$LAT" ] || LAT=$(sed -n 's/^Environment=HESTIA_LAT=//p' "$prev" 2>/dev/null || true)
 [ -n "$LON" ] || LON=$(sed -n 's/^Environment=HESTIA_LON=//p' "$prev" 2>/dev/null || true)
+[ -n "$LAT" ] && [ -n "$LON" ] \
+  || todo "no --lat/--lon: the weather tool and frost warnings have no location until a rerun gives them"
 units_sum() { { cat "$UNITS/hestia-brain.service" "$prev" 2>/dev/null || true; } | sha256sum; }   # none yet on a first run
 before=$(units_sum)
 if [ "$DRY" = 0 ]; then

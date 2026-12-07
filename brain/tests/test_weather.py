@@ -187,6 +187,7 @@ def test_coords_from_env_else_home_assistant(monkeypatch):
     monkeypatch.setattr(weather, "_coords", None)
     monkeypatch.delenv("HESTIA_LAT")
     monkeypatch.delenv("HESTIA_LON")
+    monkeypatch.setenv("HA_TOKEN", "t")
 
     class _Resp:
         def raise_for_status(self):
@@ -200,3 +201,14 @@ def test_coords_from_env_else_home_assistant(monkeypatch):
     assert weather.coords() == (3.25, -4.75)
     assert weather.coords() == (3.25, -4.75) and len(asked) == 1   # looked up once
     assert asked[0].endswith("/api/config")
+
+
+def test_a_box_without_home_assistant_never_asks_it_for_a_location(monkeypatch):
+    """A pilot box with no --lat/--lon must fail at once, not resolve the operator's HA host."""
+    monkeypatch.setattr(weather, "_coords", None)
+    for k in ("HESTIA_LAT", "HESTIA_LON", "HA_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(weather.httpx, "get", lambda *a, **kw: pytest.fail("asked HA"))
+    with pytest.raises(RuntimeError, match="HESTIA_LAT"):
+        weather.coords()
+    assert "HESTIA_LAT" in weather.execute("briefing")

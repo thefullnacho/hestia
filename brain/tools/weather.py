@@ -68,7 +68,8 @@ SCHEMA = {
 def coords() -> tuple[float, float]:
     """(lat, lon) of the homestead: the env pair if set, else Home Assistant's location,
     looked up once per process. Raises when neither is available, which every caller
-    already treats like a weather outage."""
+    already treats like a weather outage. A box with no HA token (a pilot box) never asks
+    HA: the default host there names nothing, and resolving it can hang."""
     global _coords
     if _coords:
         return _coords
@@ -76,6 +77,8 @@ def coords() -> tuple[float, float]:
     if lat and lon:
         _coords = (float(lat), float(lon))
         return _coords
+    if not os.environ.get("HA_TOKEN"):
+        raise RuntimeError("no location: set HESTIA_LAT and HESTIA_LON (setup.sh --lat --lon)")
     ha = os.environ.get("HA_URL", "http://hl-relay:8124").rstrip("/")
     r = httpx.get(f"{ha}/api/config", timeout=10,
                   headers={"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"})
