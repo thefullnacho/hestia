@@ -133,8 +133,15 @@ fi
 # the operator's box, so hestiactl and the brain's Wants= find it. Localhost only either way.
 # Masked, not disabled: upgrading through install.sh re-enables a merely disabled service, which
 # would take port 11434 as the ollama user, without embeddinggemma.
+# The installer writes a real unit file at /etc/systemd/system/ollama.service, and mask refuses
+# while one is there (the mask is a link to /dev/null at that same path): move it aside first.
 if [ "$(systemctl is-enabled ollama 2>/dev/null || true)" != masked ] && systemctl cat ollama >/dev/null 2>&1; then
-  run sudo systemctl mask --now ollama
+  run sudo systemctl disable --now ollama
+  if [ -f /etc/systemd/system/ollama.service ] && [ ! -L /etc/systemd/system/ollama.service ]; then
+    run sudo mv /etc/systemd/system/ollama.service /etc/systemd/system/ollama.service.hestia-bak
+    run sudo systemctl daemon-reload
+  fi
+  run sudo systemctl mask ollama
 fi
 ok "ollama installed"
 
