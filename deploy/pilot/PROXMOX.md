@@ -47,7 +47,7 @@ says, then run it again. Run `--dry-run` first to see every step.
 - **PERSON:** the household's own Tailscale account, and access to its admin console.
 - **PERSON:** an iPhone with the Hestia app. The app comes from the operator (TestFlight or an
   Xcode install); ask them.
-- **PERSON:** the phone model and its chat template, from the operator. Check them after copying:
+- The phone model and its chat template, downloaded in step 7. They must match these:
 
       43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452  LFM3-1.7B-QAD-Q4_0.gguf
       f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818  chat_template.jinja
@@ -138,9 +138,12 @@ else's tailnet by mistake.
 
 ## 7. The model (CONTAINER)
 
-    mkdir -p ~/models/lfm3
-    # copy LFM3-1.7B-QAD-Q4_0.gguf and chat_template.jinja from the operator into ~/models/lfm3/
-    cd ~/models/lfm3 && sha256sum LFM3-1.7B-QAD-Q4_0.gguf chat_template.jinja
+Both files are public on Hugging Face (Liquid AI's LFM3), so the container can fetch them itself:
+
+    mkdir -p ~/models/lfm3 && cd ~/models/lfm3
+    curl -fLO https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-QAD-Q4_0.gguf
+    curl -fLO https://huggingface.co/LiquidAI/LFM3-1.7B/resolve/main/chat_template.jinja
+    sha256sum LFM3-1.7B-QAD-Q4_0.gguf chat_template.jinja
 
 Both checksums must match the ones above. If either differs, stop: don't use the file.
 
