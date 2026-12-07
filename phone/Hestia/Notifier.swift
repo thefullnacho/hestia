@@ -119,3 +119,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         UserDefaults.standard.set(error.localizedDescription, forKey: "push_error")
     }
 }
+
+/// Which APNs host this build's token works on, for the hello. The embedded provisioning profile
+/// says: "development" (the sandbox) for a build from Xcode, "production" for TestFlight. No
+/// profile at all (the App Store re-signs) also means production. The box sends each ping to the
+/// host its device named, so one box can serve both kinds of phone.
+enum PushEnvironment {
+    static let current: String = {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .isoLatin1),   // signed wrapper, plain plist inside
+              let range = text.range(of: #"<key>aps-environment</key>\s*<string>(\w+)</string>"#,
+                                     options: .regularExpression)
+        else { return "production" }
+        return text[range].contains("<string>development</string>") ? "development" : "production"
+    }()
+}

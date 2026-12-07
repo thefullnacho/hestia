@@ -17,6 +17,7 @@ reminders as local notifications, and the push token for the box's content-free 
 | `Hestia/Receipts.swift` | Receipts into the inventory: the camera or a photo, Vision reading it into printed lines, the post, and the card over the page |
 | `Hestia/Notifier.swift` | The reminder sync to local notifications, and the push token from iOS |
 | `Hestia/Keychain.swift` | The device token, this device only |
+| `Hestia/PrivacyInfo.xcprivacy`, `testflight.sh` | What the app declares to Apple, and the archive and upload (TestFlight, below) |
 | `Hestia/HestiaApp.swift` | Connects and syncs in the foreground, hangs up in the background; the settings screen |
 
 ## Build
@@ -43,6 +44,28 @@ flatten it, since an icon with an alpha channel is refused.
 
 The shared scheme turns off Metal API validation and frame capture, which halved the speed in
 the iPhone bench (`benchmarks/RESULTS.md`). For speed numbers, still launch from the home screen.
+
+## TestFlight
+
+```bash
+phone/testflight.sh
+```
+
+archives a Release build and uploads it to App Store Connect, signed with the team in
+`Local.xcconfig` and the Apple account signed in to Xcode. `--export` stops at an `.ipa` in
+`build/export` instead. The build number is the time of the archive (`20261207.0812`), so each
+upload is higher than the last with no commit; the version people see is `MARKETING_VERSION`.
+The archive embeds only the iPhone slice of llama.cpp: the app is 13 MB, the `.ipa` 10 MB.
+
+Once, before the first upload, in App Store Connect: a new iOS app for the bundle id
+`com.homesteaderlabs.hestia`, and an internal testing group. Internal testers are people added
+to the developer team in App Store Connect (Users and Access); their builds need no review. A
+tester outside the team needs Beta App Review, and a reviewer cannot reach a box on a tailnet.
+
+The upload answers Apple's two standing questions in the project: `ITSAppUsesNonExemptEncryption`
+is `NO` (the app's only encryption is HTTPS and the Keychain), and `Hestia/PrivacyInfo.xcprivacy`
+declares no tracking, no collected data, and its reasons for UserDefaults and a file's
+modification date. A new use of an API on Apple's required-reason list goes in that file.
 
 ## Use
 
@@ -144,9 +167,10 @@ too. The settings show the last result.
 
 The app asks for notification permission on first open and registers for remote notifications.
 iOS's token goes in every socket hello as `push_token`, and a token that arrives or rotates
-after a hello makes the app reconnect to send it. Development builds carry
-`aps-environment: development`, so the box needs `HESTIA_APNS_SANDBOX=1` for them. Tapping the
-ping only opens the app.
+after a hello makes the app reconnect to send it. Beside it goes `push_env`, read from the
+build's embedded provisioning profile: `development` for a build from Xcode, whose token works
+only on the APNs sandbox, and `production` for TestFlight. The box sends each phone's ping to the
+host it named, so one box serves both. Tapping the ping only opens the app.
 
 Checked in the simulator against the real brain in phone mode: the page's handshake, the tag
 reading "model ready", the sync (`200`, then `304`), a scheduled reminder delivered on time,

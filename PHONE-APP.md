@@ -58,7 +58,8 @@ message, `Authorization: Bearer <device token>` on the connect:
 
 ```
 phone -> box  {"type": "hello", "device": "...", "model_sha256": "<sha256 of the GGUF it runs>",
-               "push_token": "<APNs device token, hex>"}       (optional; see Notifications)
+               "push_token": "<APNs device token, hex>",       (optional; see Notifications)
+               "push_env": "development" | "production"}     (with push_token)
 box -> phone  {"type": "ready", "model_sha256": "<the box's>", "model_ok": true|false}
 box -> phone  {"type": "complete", "id": "7", "prompt": "<rendered text>", "n_predict": 768,
                "temperature": 0.3, "stop": ["<|im_end|>"], "json_schema": {...}}   (schema rarely)
@@ -191,8 +192,15 @@ device token (the `Data` from `didRegisterForRemoteNotificationsWithDeviceToken`
 hex) in every socket hello:
 
 ```
-phone -> box  {"type": "hello", "device": "...", "model_sha256": "...", "push_token": "<hex>"}
+phone -> box  {"type": "hello", "device": "...", "model_sha256": "...", "push_token": "<hex>",
+               "push_env": "development"}
 ```
+
+`push_env` says which APNs host the token works on, read from the build's provisioning profile:
+`development` (the sandbox) for a build from Xcode, `production` for TestFlight and the App
+Store. A token sent to the wrong host is refused, so the box keeps the environment beside the
+token and pings each phone on its own host. Absent (an older app), the box's
+`HESTIA_APNS_SANDBOX` decides, as before.
 
 The box files it under the device its bearer token names (not the hello's `device` field). Sending
 it on every connect keeps a token iOS rotated current; leaving the field out keeps the stored one.
@@ -214,8 +222,8 @@ drops the stored token until the app sends a new one.
 
 Box config, in `secrets/push.env` (template `deploy/push.env.example`): `HESTIA_APNS_KEY_FILE`
 (the `.p8`, a relative path is read under `secrets/`), `HESTIA_APNS_KEY_ID`,
-`HESTIA_APNS_TEAM_ID`, `HESTIA_APNS_BUNDLE_ID`, and `HESTIA_APNS_SANDBOX=1` while the app is a
-development build (its tokens only work on the sandbox host). Without a key, a box with
+`HESTIA_APNS_TEAM_ID`, `HESTIA_APNS_BUNDLE_ID`, and `HESTIA_APNS_SANDBOX=1` for phones that do
+not send `push_env` and run a development build (their tokens only work on the sandbox host). Without a key, a box with
 `HESTIA_BACKEND=phone` logs each ping as a dry run; any other box without a key does nothing.
 
 ## Documents into the library
@@ -391,7 +399,10 @@ on the public internet.
 1. **The smallest phone.** The 17 Pro has room to spare. Bench the oldest iPhone a pilot owns
    before promising it.
 2. **Distribution.** TestFlight needs a paid Apple developer account, and so does the push
-   key. That is the operator's account and card.
+   key. That is the operator's account and card. The app is ready to upload (2026-12-07,
+   `phone/testflight.sh`, `phone/README.md`). A pilot box pings with a copy of the operator's
+   key (`deploy/pilot/README.md`) and, its phones all on TestFlight, leaves
+   `HESTIA_APNS_SANDBOX` unset.
 3. **Android.** One pilot is on Android with an older phone. Out of scope for the first build;
    that household's box may need to run the model itself.
 

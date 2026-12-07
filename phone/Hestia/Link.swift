@@ -153,6 +153,7 @@ final class Link: ObservableObject {
         var hello: [String: Any] = ["type": "hello", "device": UIDevice.current.name, "model_sha256": digest]
         let push = UserDefaults.standard.string(forKey: AppDelegate.tokenKey)
         if let push { hello["push_token"] = push }          // every connect, so a rotated one stays current
+        if push != nil { hello["push_env"] = PushEnvironment.current }   // which APNs host the token works on
         try await send(ws, hello)
         sentPushToken = push
         let ready: [String: Any]
