@@ -1,0 +1,73 @@
+"""What Hestia can do, answered by code, not the model.
+
+An open "what can you do?" is the first thing a new household asks, and a small model (the
+phone's 1.7B) improvises a poor answer to it, while "what tools do you have?" works only because
+the tool list sits in its prompt. The answer is a fact about this box, so it is built here from
+what the box has configured: no model, no network. Lines for Home Assistant, media and search
+appear only where those are set up, so a pilot box never offers lights it cannot reach.
+"""
+from __future__ import annotations
+
+import os
+import re
+
+_ASK = re.compile(
+    r"^(?:hey |hi |ok |so |and )?(?:hestia[, ]+)?"
+    r"(?:what (?:can|could) (?:you|hestia) (?:do|help (?:me )?with)|"
+    r"what (?:do|does) (?:you|hestia) do|"
+    r"what are you (?:able to do|good at|for)|"
+    r"what (?:can|should) i (?:ask|use) (?:you|hestia)(?: for| to do)?|"
+    r"how (?:can|do|could) (?:you|hestia) help(?: me)?|"
+    r"what (?:tools|features|skills) do you have|"
+    r"help)"
+    r"(?: me)?(?: here| today| exactly)?\s*[?.!]*\s*$", re.I)
+
+
+def is_question(text: str) -> bool:
+    """Only a bare capability question: anything more ("what can you do about the aphids")
+    is a real request and goes to the model as usual."""
+    return bool(_ASK.match((text or "").strip()))
+
+
+def _has_home_assistant() -> bool:
+    return bool(os.environ.get("HA_TOKEN"))
+
+
+def _has_location() -> bool:
+    return bool(os.environ.get("HESTIA_LAT") and os.environ.get("HESTIA_LON")) or _has_home_assistant()
+
+
+def _has_media() -> bool:
+    return any(os.environ.get(k) for k in ("SONARR_KEY", "RADARR_KEY", "LIDARR_KEY"))
+
+
+def _has_search() -> bool:
+    # The default SearXNG lives beside the operator's Home Assistant; a pilot box has neither.
+    return bool(os.environ.get("SEARXNG_URL")) or _has_home_assistant()
+
+
+def answer() -> str:
+    lines = [
+        "Remind you of things, and send the reminder to your phone",
+        "Keep the house's records: harvests, animals, maintenance and service, wildlife",
+        "Track what you have on hand and where it was last put",
+        "Answer how-to questions from your library, and show the passage it came from",
+        "Save and find recipes",
+        "Plan household goals and keep track of the steps",
+        "Remember facts about your home, once you approve them on Today",
+        "Write up house guides and notes on things you own",
+    ]
+    if _has_location():
+        lines.append("Check the weather, rain and frost for your place")
+    if _has_home_assistant():
+        lines += ["Turn lights and devices on and off",
+                  "Keep the shopping list",
+                  "Read and add to the household calendar"]
+    if _has_media():
+        lines.append("Find and request movies, shows and music")
+    if _has_search():
+        lines.append("Search the web for you")
+    return ("Here's what I can do in this house:\n"
+            + "\n".join(f"- {line}" for line in lines)
+            + "\n\nJust ask in plain words, like \"remind me to check the hens at 5\" or "
+              "\"how do I prune blueberries?\". Today in the menu shows what's due, instantly.")

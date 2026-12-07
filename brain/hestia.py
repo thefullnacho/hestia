@@ -52,6 +52,7 @@ import identify  # noqa: E402
 import sightings_store  # noqa: E402
 import nfc  # noqa: E402
 import whelp_form  # noqa: E402
+import capabilities  # noqa: E402
 import board  # noqa: E402
 import note_taker  # noqa: E402
 import records_store  # noqa: E402
@@ -433,6 +434,9 @@ async def run_agent(messages: list[dict], *, trace: TurnTrace | None = None) -> 
         links = guards.pasted_links(messages[-1].get("content") if messages else "")
         if bare and not links:
             return guards.LINK_ONLY_REPLY      # a Facebook or Instagram link: nothing to read
+        if messages and capabilities.is_question(str(messages[-1].get("content", ""))):
+            _log("capability question: answered by code")
+            return capabilities.answer()       # a fact about this box, not the model's to improvise
         wants_draft = bool(links) and len(links) == 1 and (bare or bool(_WANTS_RECIPE.search(
             guards._URL.sub(" ", str(messages[-1].get("content", ""))))))
         if links:
@@ -1105,6 +1109,8 @@ def _note_task(messages: list[dict], content: str) -> BackgroundTask | None:
     only after the answer is on the wire and skips work when capacity is occupied."""
     if not note_taker.ENABLED or not content or content in _NO_LEARN:
         return None
+    if messages and capabilities.is_question(str(messages[-1].get("content", ""))):
+        return None   # the box describing itself is not a fact about the household
     return BackgroundTask(_run_note, messages, content)
 
 
