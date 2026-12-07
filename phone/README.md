@@ -52,11 +52,13 @@ phone/testflight.sh
 ```
 
 archives a Release build and uploads it to App Store Connect, signed with the team in
-`Local.xcconfig`. It authenticates with an App Store Connect API key when
-`secrets/appstore.env` exists (template `deploy/appstore.env.example`), else with the Apple
-account signed in to Xcode. Xcode's account failed its upload lookup on 2026-12-07 ("Unexpected
-nil property at path: 'Actor/relationships/providerId'") after signing in again; the key does
-not use that lookup. `--export` stops at an `.ipa` in
+`Local.xcconfig` and the Apple account signed in to Xcode, which can use the team's
+cloud-managed distribution certificate. With `secrets/appstore.env` (template
+`deploy/appstore.env.example`) the upload goes through `altool` with an App Store Connect API
+key, else through Xcode's account. Xcode's account failed its upload lookup on 2026-12-07
+("Unexpected nil property at path: 'Actor/relationships/providerId'") after signing in again;
+the key does not use that lookup. The key only uploads: App Manager is enough, and signing with
+a key would need Admin. `--export` stops at an `.ipa` in
 `build/export` instead. The build number is the time of the archive (`20261207.0812`), so each
 upload is higher than the last with no commit; the version people see is `MARKETING_VERSION`.
 The archive embeds only the iPhone slice of llama.cpp: the app is 13 MB, the `.ipa` 10 MB.
