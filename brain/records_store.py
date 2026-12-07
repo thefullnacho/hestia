@@ -101,7 +101,8 @@ CREATE TABLE IF NOT EXISTS phone_push (
   registered_at TEXT,
   last_push_at TEXT,               -- the last content-free ping (push.py), for the debounce
   last_seen_at TEXT,               -- the app's last socket hello or goodbye
-  connected_pid INTEGER            -- the brain process holding its socket open, NULL when closed
+  connected_pid INTEGER,           -- the brain process holding its socket open, NULL when closed
+  env TEXT                         -- the token's APNs host: development or production, NULL = box default
 );
 """
 
@@ -128,9 +129,11 @@ def _conn() -> sqlite3.Connection:
         # Lightweight migration: reminders.announce was added after the table shipped, so a DB
         # created earlier won't have it. ALTER is idempotent-by-catch — it errors only if the
         # column is already there, which we ignore. Runs once per process+path, same as the DDL.
-        for column in ("announce INTEGER NOT NULL DEFAULT 0", "person TEXT"):
+        for table, column in (("reminders", "announce INTEGER NOT NULL DEFAULT 0"),
+                              ("reminders", "person TEXT"),
+                              ("phone_push", "env TEXT")):
             try:
-                c.execute(f"ALTER TABLE reminders ADD COLUMN {column}")
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
             except sqlite3.OperationalError:
                 pass  # column already exists
         _schema_ready.add(str(DB_PATH))

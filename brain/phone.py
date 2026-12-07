@@ -14,7 +14,8 @@ of the brain it takes a device token, issued here and kept in the phone's Keycha
 
 Wire, one JSON object per WebSocket message:
     phone -> box  {"type": "hello", "device": "...", "model_sha256": "...",
-                   "push_token": "<APNs device token, hex>"?}   (push.py: the content-free ping)
+                   "push_token": "<APNs device token, hex>"?,   (push.py: the content-free ping)
+                   "push_env": "development"|"production"?}     (which APNs host the token works on)
     box -> phone  {"type": "ready", "model_sha256": "...", "model_ok": true|false}
     box -> phone  {"type": "complete", "id": "...", "prompt": "...", "n_predict": N,
                    "temperature": T, "stop": [...], "json_schema": {...}?}
@@ -375,7 +376,8 @@ def _hello_seen(name: str, hello: dict) -> None:
     """Keep the app's APNs token, if it sent one."""
     import push
     try:
-        if hello.get("push_token") is not None and not push.register(name, hello["push_token"]):
+        if hello.get("push_token") is not None and not push.register(name, hello["push_token"],
+                                                                     hello.get("push_env")):
             print(f"[phone] {name} sent a push token that is not an APNs token; ignored", flush=True)
     except Exception as e:  # noqa: BLE001 - bookkeeping must not stop the socket
         print(f"[phone] push bookkeeping failed: {type(e).__name__}", flush=True)

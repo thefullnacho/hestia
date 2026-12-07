@@ -17,7 +17,8 @@ Config, all environment (secrets/push.env, template at deploy/push.env.example):
     HESTIA_APNS_KEY_ID     the key's 10-character id
     HESTIA_APNS_TEAM_ID    the Apple developer team id
     HESTIA_APNS_BUNDLE_ID  the app's bundle id (the push topic)
-    HESTIA_APNS_SANDBOX    1 for development builds (api.sandbox.push.apple.com)
+    HESTIA_APNS_SANDBOX    1 to use api.sandbox.push.apple.com for phones that do not say which
+                           host their token works on (apps older than push_env in the hello)
     HESTIA_PUSH_DEBOUNCE_MIN  default 30
 
 With no key configured a ping is a logged dry run. Without a key and without HESTIA_BACKEND=phone
@@ -56,6 +57,8 @@ PRODUCTION = "https://api.push.apple.com"
 SANDBOX = "https://api.sandbox.push.apple.com"
 _TOKEN_RE = re.compile(r"^[0-9a-fA-F]{64,200}$")
 _GONE = {"BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"}
+# push_env from the hello -> the APNs host that device's token works on (PHONE-APP.md, "Notifications")
+HOSTS = {"development": SANDBOX, "production": PRODUCTION}
 
 _transport: httpx.BaseTransport | None = None   # tests put an httpx.MockTransport here
 
@@ -159,13 +162,14 @@ def _headers(cfg: Settings, jwt: str) -> dict:
     }
 
 
-def send(cfg: Settings, device_token: str, reason: str) -> str:
-    """One ping to one device. Returns "sent", "gone" (Apple no longer knows the token) or
-    "error: ..."; never raises."""
+def send(cfg: Settings, device_token: str, reason: str, host: str | None = None) -> str:
+    """One ping to one device, on `host` (its token's environment) or the box default. Returns
+    "sent", "gone" (Apple no longer knows the token) or "error: ..."; never raises."""
+    host = host or cfg.host
     try:
         with httpx.Client(http2=True, timeout=TIMEOUT, transport=_transport) as client:
             for attempt in (0, 1):
-                resp = client.post(f"{cfg.host}/3/device/{device_token}", content=payload(reason),
+                resp = client.post(f"{host}/3/device/{device_token}", content=payload(reason),
                                    headers=_headers(cfg, provider_token(cfg, fresh=attempt > 0)))
                 if resp.status_code == 200:
                     return "sent"
@@ -197,15 +201,18 @@ def valid_token(token) -> bool:
     return isinstance(token, str) and bool(_TOKEN_RE.match(token))
 
 
-def register(device: str, token: str) -> bool:
-    """Keep a device's APNs token, as its app reported it in the socket hello."""
+def register(device: str, token: str, env: str | None = None) -> bool:
+    """Keep a device's APNs token, as its app reported it in the socket hello, with the
+    environment its build says the token works on ("development" or "production"). Anything
+    else, or nothing (an older app), stores no environment: the box default decides."""
     if not valid_token(token):
         return False
+    env = env if env in HOSTS else None
     with store._conn() as c:
-        c.execute("INSERT INTO phone_push(device, token, registered_at) VALUES(?,?,?) "
+        c.execute("INSERT INTO phone_push(device, token, registered_at, env) VALUES(?,?,?,?) "
                   "ON CONFLICT(device) DO UPDATE SET token=excluded.token, "
-                  "registered_at=excluded.registered_at",
-                  (device, token.lower(), _now().isoformat()))
+                  "registered_at=excluded.registered_at, env=excluded.env",
+                  (device, token.lower(), _now().isoformat(), env))
     return True
 
 
@@ -246,7 +253,7 @@ def _alive(pid) -> bool:
 
 def devices() -> list[dict]:
     with store._conn() as c:
-        rows = c.execute("SELECT device, token, last_push_at, last_seen_at, connected_pid "
+        rows = c.execute("SELECT device, token, env, last_push_at, last_seen_at, connected_pid "
                          "FROM phone_push").fetchall()
     return [{**dict(r), "connected": _alive(r["connected_pid"])} for r in rows]
 
@@ -306,7 +313,7 @@ def _notify(reason: str, every_device: bool, only: set[str] | None = None) -> di
         elif _debounced(row, now):
             out[name] = "debounced"
         else:
-            out[name] = send(cfg, row["token"], reason) if cfg else "dry run"
+            out[name] = send(cfg, row["token"], reason, HOSTS.get(row["env"])) if cfg else "dry run"
             if out[name] == "gone":
                 forget(name)
             elif out[name] in ("sent", "dry run"):

@@ -366,3 +366,46 @@ def test_a_reminder_wakes_only_the_phones_that_sync_it(key, apple, db, household
     monkeypatch.setattr(push, "debounce", lambda: dt.timedelta(0))
     reminder.execute("create", text="trash", when="10 minutes")
     assert [r.url.path for r in apple["seen"]] == [f"/3/device/{TOKEN_A}"]
+
+
+# --- the token's environment: one box, Xcode and TestFlight phones together ----------------------
+
+def test_each_phone_is_pinged_on_the_host_its_build_named(key, apple, db, monkeypatch):
+    monkeypatch.delenv("HESTIA_APNS_SANDBOX")          # the box default is production
+    push.register("alex-17pro", TOKEN_A, "development")  # an Xcode build
+    push.register("jon-16promax", TOKEN_B, "production")  # TestFlight
+    assert push.notify("reminder", every_device=True) == {"alex-17pro": "sent", "jon-16promax": "sent"}
+    assert sorted(str(r.url) for r in apple["seen"]) == sorted(
+        [f"{push.SANDBOX}/3/device/{TOKEN_A}", f"{push.PRODUCTION}/3/device/{TOKEN_B}"])
+
+
+def test_a_production_token_ignores_a_sandbox_box_default(key, apple, db):
+    push.register("jon-16promax", TOKEN_B, "production")   # key fixture sets HESTIA_APNS_SANDBOX=1
+    push.notify("waiting")
+    assert str(apple["seen"][0].url) == f"{push.PRODUCTION}/3/device/{TOKEN_B}"
+
+
+def test_without_push_env_the_box_default_decides(key, apple, db):
+    push.register("old-app", TOKEN_A)                     # key fixture: HESTIA_APNS_SANDBOX=1
+    push.register("odd-app", TOKEN_B, "bogus")            # an unknown value counts as absent
+    assert {r["device"]: r["env"] for r in push.devices()} == {"old-app": None, "odd-app": None}
+    push.notify("waiting", every_device=True)
+    assert sorted(str(r.url) for r in apple["seen"]) == sorted(
+        [f"{push.SANDBOX}/3/device/{TOKEN_A}", f"{push.SANDBOX}/3/device/{TOKEN_B}"])
+
+
+def test_an_older_hello_clears_a_stored_environment(db):
+    push.register("alex-17pro", TOKEN_A, "development")
+    push.register("alex-17pro", TOKEN_A)
+    assert push.devices()[0]["env"] is None
+
+
+def test_the_hello_stores_push_env(box):
+    with TestClient(hestia.app) as client:
+        with client.websocket_connect("/v1/model/socket",
+                                      headers={"Authorization": f"Bearer {box['token']}"}) as ws:
+            ws.send_json({"type": "hello", "model_sha256": box["sha"], "push_token": TOKEN_A,
+                          "push_env": "production"})
+            ws.receive_json()
+            [row] = push.devices()
+            assert row["token"] == TOKEN_A and row["env"] == "production"
