@@ -233,3 +233,11 @@ def test_schedule_starts_is_a_lookup():
     assert [o["title"] for o in starting] == ["Dad's work"] and others == []
     starting, others = cal.schedule_starts(dt.date(2026, 12, 12))   # day two of the block
     assert starting == [] and others[0]["next"]["start"] == D(2026, 12, 15)
+
+
+def test_moving_a_split_series_earlier_keeps_its_end_in_step():
+    eid = weekly(start=D(2026, 12, 1, 15, 30))
+    cal.change_from(eid, D(2026, 12, 15, 15, 30), start=D(2026, 12, 15, 17))
+    cal.change_series(eid, start=D(2026, 12, 1, 15))      # the old half, half an hour earlier
+    assert starts(D(2026, 12, 1), D(2026, 12, 23)) == [
+        D(2026, 12, 1, 15), D(2026, 12, 8, 15), D(2026, 12, 15, 17), D(2026, 12, 22, 17)]

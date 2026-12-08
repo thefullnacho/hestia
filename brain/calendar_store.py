@@ -220,6 +220,16 @@ def _count_left(rule: str, start: dt.datetime, from_: dt.datetime) -> str:
     return _rule_join([(k, str(max(1, int(v) - before)) if k.upper() == "COUNT" else v) for k, v in parts])
 
 
+def _shift_until(rule: str, delta: dt.timedelta) -> str:
+    """A series moved by `delta` keeps its end in step, so a series that was split, then moved
+    earlier, does not grow a date back on the split day."""
+    def repl(m):
+        raw = m.group(1)
+        until = dt.datetime.strptime(raw if "T" in raw else raw + "T235959", "%Y%m%dT%H%M%S")
+        return f"UNTIL={until + delta:%Y%m%dT%H%M%S}"
+    return re.sub(r"UNTIL=(\d{8}(?:T\d{6})?)(?=;|$)", repl, rule)
+
+
 def _reweekday(rule: str, old: dt.datetime, new: dt.datetime) -> str:
     """A weekly rule on one weekday follows its start to a new weekday."""
     days = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
@@ -566,7 +576,8 @@ def move_occurrence(eid: int, original: dt.datetime, start: dt.datetime, end: dt
                   "VALUES(?,?,?,?,?,?)", (eid, _key(original), "move", _stamp(start, all_day),
                                           _stamp(end, all_day), note or ""))
         c.execute("UPDATE cal_events SET updated_at=? WHERE id=?", (_now(), eid))
-    return _change(who, "move", f"moved {ev['title']} from {original:%a %b %-d} to {start:%a %b %-d}", [eid], fn)
+    fmt = (lambda d: f"{d:%a %b %-d}") if all_day else (lambda d: f"{d:%a %b %-d} {clock(d)}")
+    return _change(who, "move", f"moved {ev['title']} from {fmt(original)} to {fmt(start)}", [eid], fn)
 
 
 def end_series(eid: int, from_original: dt.datetime, who: str | None = None) -> dict:
@@ -637,7 +648,7 @@ def change_series(eid: int, who: str | None = None, *, start: dt.datetime | None
     rule = fields.get("rrule", ev["rrule"])
     if start is not None:
         if fields.get("rrule") is None and rule:
-            fields["rrule"] = _reweekday(rule, old_start, start)
+            fields["rrule"] = _shift_until(_reweekday(rule, old_start, start), start - old_start)
             rule = fields["rrule"]
         if not ev["all_day"] and end <= start:
             raise ValueError("An event must end after it starts.")
