@@ -456,9 +456,10 @@ def alert_devices(people: list[str]) -> set[str]:
 def add(title: str, start: dt.datetime, end: dt.datetime, *, all_day: bool = False, rrule: str = "",
         people: list[str] | tuple = (), notes: str = "", location: str = "", kind: str = "event",
         tz: str | None = None, alerts: list[int] | None = None, uid: str | None = None,
-        who: str | None = None, source: str = "hestia") -> dict:
-    """File an event. Times are naive wall times in `tz` (the house's by default). Returns
-    {"id", "change"}."""
+        who: str | None = None, source: str = "hestia", exceptions: list[dict] | None = None) -> dict:
+    """File an event. Times are naive wall times in `tz` (the house's by default). `exceptions`
+    (an import's cancelled and moved dates: {"original_start", "kind", "start", "end"} as wall
+    times in `tz`) land in the same transaction. Returns {"id", "change"}."""
     title = (title or "").strip()
     if not title:
         raise ValueError("An event needs a title.")
@@ -492,9 +493,15 @@ def add(title: str, start: dt.datetime, end: dt.datetime, *, all_day: bool = Fal
             c.execute("INSERT INTO cal_people(event_id, person) VALUES(?,?)", (eid, p))
         for m in sorted(set(alerts)):
             c.execute("INSERT INTO cal_alerts(event_id, minutes) VALUES(?,?)", (eid, int(m)))
+        for x in exceptions or []:
+            moved = x["kind"] == "move"
+            c.execute("INSERT OR REPLACE INTO cal_exceptions(event_id, original_start, kind, start, end, note) "
+                      "VALUES(?,?,?,?,?,?)", (eid, _key(x["original_start"]), x["kind"],
+                                              _stamp(x["start"], all_day) if moved else None,
+                                              _stamp(x["end"], all_day) if moved else None, x.get("note", "")))
         out["id"] = eid
         return [eid]
-    res = _change(who, "add", f"added {title}", [], fn)
+    res = _change(who, "import" if source != "hestia" else "add", f"added {title}", [], fn)
     return {"id": out["id"], "change": res["change"]}
 
 
