@@ -19,6 +19,7 @@ import re
 
 import calendar_store as store
 import calendar_text
+import config
 from tools.reminder import parse_when, _WEEKDAY_RE, _WEEKDAYS, _clock as _clock_only
 
 DEFAULT_MINUTES = 60
@@ -43,7 +44,8 @@ SCHEMA = {
             "'this' (one date), 'this_and_later', or 'series'. 'cancel': 'target' + 'on', scope 'this' "
             "(default) or 'this_and_later'. 'undo' reverses the last change, or 'change_id'. 'people' "
             "lists who the calendar knows; 'add_person' adds one ('name', 'aliases') ONLY after the "
-            "user says yes. If the tool answers with a question (which one, who is that), ask the user "
+            "user says yes. 'follow': the speaker (or 'name') also gets alerts for 'people' ('also tell me "
+            "about the kids' things'). If the tool answers with a question (which one, who is that), ask the user "
             "exactly that; when they answer, call again with 'event_id' or the narrower words. Use "
             "'reminder' instead for a one-off phone ping or a timer. A rotation (work shifts, A and B weeks, "
             "'2 on 2 off') is added with kind 'schedule'; 'schedules' answers 'is today a new schedule "
@@ -52,7 +54,7 @@ SCHEMA = {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["show", "find", "add", "change", "cancel", "undo",
-                                                      "people", "add_person", "schedules"]},
+                                                      "people", "add_person", "follow", "schedules"]},
                 "when": {"type": "string", "description": "show: the range as said ('today', 'this week'). add: the date/time verbatim ('Tuesday at 3:30pm', 'Sept 14'). change: the new date/time verbatim ('4pm', 'Thursday at 5')."},
                 "title": {"type": "string", "description": "add: what it is ('Practice'). change: a new title."},
                 "target": {"type": "string", "description": "find/change/cancel: words naming the event as said ('Matt's practice', 'dentist')."},
@@ -628,6 +630,25 @@ def _roster():
     return "People on the calendar:\n" + "\n".join(lines)
 
 
+def _follow(name, people_names):
+    who_name = (name or "").strip() or config.person()
+    if not who_name:
+        return "Who should hear about them? Tell me their name."
+    who, ask = _people([who_name])
+    if ask:
+        return ask
+    keys, ask = _people(people_names)
+    if ask:
+        return ask
+    keys = [k for k in (keys or []) if k != who[0]]
+    if not keys:
+        return "Whose events should they hear about? Name the people."
+    for k in keys:
+        store.follow(who[0], k)
+    return (f"Following: {store.display(who[0])} now also gets the alerts for {_who(keys)}'s events "
+            f"on their phone.")
+
+
 def _add_person(name, aliases):
     try:
         row = store.add_person(name or "", aliases or [])
@@ -660,6 +681,8 @@ def execute(action: str, when: str | None = None, title: str | None = None, targ
         return _schedules(when, now)
     if action == "people":
         return _roster()
+    if action == "follow":
+        return _follow(name, people)
     if action == "add_person":
         return _add_person(name, aliases)
     return f"Error: unknown action '{action}'."

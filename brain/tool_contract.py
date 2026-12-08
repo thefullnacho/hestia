@@ -10,7 +10,7 @@ MUTATIONS = {
     'records': {'remember', 'log', 'birth', 'harvest', 'relate'},
     'memory': {'write'}, 'recipe': {'save', 'import_url'}, 'media': {'add'},
     'reminder': {'create', 'cancel'}, 'shopping': {'add', 'remove', 'clear'},
-    'calendar': {'add', 'change', 'cancel', 'undo', 'add_person'}, 'goals': {'propose', 'done'},
+    'calendar': {'add', 'change', 'cancel', 'undo', 'add_person', 'follow'}, 'goals': {'propose', 'done'},
     'inventory': {'add', 'use', 'count', 'move'},
     'doc': {'propose'},
 }
@@ -132,7 +132,7 @@ def receipt(name, args, text, outcome='ok', operation_id=''):
         'memory': ('Remembered ',), 'recipe': ('Drafted ',),
         'reminder': ('Reminder #', 'Reminder cancelled.'),
         'shopping': ('Added to ', 'Already on it:', 'Took off ', 'Cleared '),
-        'calendar': ('Added to the calendar:', 'Changed ', 'Cancelled ', 'Undid ', 'Added person '),
+        'calendar': ('Added to the calendar:', 'Changed ', 'Cancelled ', 'Undid ', 'Added person ', 'Following: '),
         'goals': ('Drafted goal ', 'Marked done: ', 'Already done: '),
         'home': ('Done ', 'Sent '), 'media': ('Added ', 'Queued ', 'Already '),
         'inventory': ('Logged ', 'Noted: '),
@@ -148,7 +148,7 @@ def receipt(name, args, text, outcome='ok', operation_id=''):
     # an unknown name stored nothing (calendar_store writes in one transaction or not at all).
     if name == 'calendar' and text.startswith(('Which ', "I don't have", 'Nothing on the calendar matches',
                                                "Couldn't undo", 'Error', 'What should', 'Only the time',
-                                               'The repeat ')) or (
+                                               'The repeat ', 'Who should', 'Whose events')) or (
             name == 'calendar' and re.match(r"^.{1,120} (?:repeats \(|has nothing coming up)", text)):
         return ToolResult('failed', text, operation_id, 'invalid_target_or_time')
     if name == 'goals' and text.startswith(('Error', 'No open goal step', 'Which step')):

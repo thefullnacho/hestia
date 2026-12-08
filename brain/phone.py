@@ -167,7 +167,10 @@ def _local(due_at: str) -> dt.datetime | None:
 def reminders_for(device: str, days: int = REMINDER_DAYS, now: dt.datetime | None = None) -> dict:
     """The reminders this phone should have scheduled with iOS: unfired, due after now and within
     `days`, for this phone's person, soonest first, at most REMINDER_LIMIT. Reminders are one-shot
-    rows (reminders_store), so each is one notification. `sync` hashes the whole list: when it
+    rows (reminders_store), so each is one notification. Calendar alerts ride the same list
+    (calendar_store.alert_rows): each is one occurrence's alert, for the phones of the event's
+    people and of anyone following them, or every phone for a whole-house event. Its id carries
+    the event's version, so an event moved since the last sync replaces its old alert. `sync` hashes the whole list: when it
     differs from the app's last one, the app replaces its scheduled set. `complete_until` is the
     instant the list is whole up to; when the cap cuts it short, that is the last one returned,
     and the app should sync again before then."""
@@ -190,6 +193,17 @@ def reminders_for(device: str, days: int = REMINDER_DAYS, now: dt.datetime | Non
         key = hashlib.sha256(f"{r['id']}|{r['created_at']}".encode()).hexdigest()[:12]
         rows.append({"id": f"reminder-{r['id']}-{key}", "text": r["text"],
                      "due_at": when.isoformat(timespec="seconds"), "person": r.get("person")})
+    # A calendar failure fails the sync (the app keeps what it had) rather than sending a list
+    # without the calendar, which the app would read as "drop every calendar alert".
+    import calendar_store
+    reaches: dict = {}
+    for a in calendar_store.alert_rows(now, until):
+        who = tuple(a["people"])
+        if who not in reaches:
+            reaches[who] = device in calendar_store.alert_devices(list(who))
+        if reaches[who]:
+            rows.append({"id": a["id"], "text": a["text"], "due_at": a["due_at"].isoformat(timespec="seconds"),
+                         "person": a["people"][0] if a["people"] else None})
     rows.sort(key=lambda r: _local(r["due_at"]))
     truncated = len(rows) > REMINDER_LIMIT
     rows = rows[:REMINDER_LIMIT]
