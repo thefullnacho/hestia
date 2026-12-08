@@ -228,6 +228,23 @@ def test_undo_takes_back_the_last_change_and_a_named_one(family):
     assert run(action="undo", change_id=999).startswith("Couldn't undo")
 
 
+def test_a_bare_undo_never_takes_back_a_change_made_elsewhere(family):
+    eid = store.add("Dentist", D(2026, 12, 9, 10), D(2026, 12, 9, 11), who="app")["id"]
+    out = run(action="undo")       # the newest change is the app's; chat's own are the two adds
+    assert out.startswith("Undid change #") and "added Practice" in out and store.get(eid) is not None
+    run(action="undo")
+    out = run(action="undo")       # nothing of chat's own left to undo: it lists, and asks for a number
+    assert out.startswith("Which change?") and f"added Dentist (by app)" in out and store.get(eid) is not None
+
+
+def test_a_bare_undo_skips_ones_own_change_after_half_an_hour(family):
+    an_hour_ago = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat(timespec="seconds")
+    with store._conn() as c:
+        c.execute("UPDATE cal_history SET at=?", (an_hour_ago,))
+    assert run(action="undo").startswith("Which change?")
+    assert len(store.events()) == 2
+
+
 @pytest.mark.parametrize("text, status", [
     ("Added to the calendar: Dentist, on Wed Dec 9. Change #3; say undo to take it back.", "succeeded"),
     ("Changed Practice on Tue Dec 8 to Tue Dec 8 at 4pm; the other dates stay. Change #4.", "succeeded"),

@@ -127,14 +127,25 @@ def _who(who: str | None) -> str:
 # ---------- time ----------
 
 def house_tz() -> str:
-    """The house's zone: HESTIA_TZ, else the box's own (/etc/localtime), else UTC."""
-    name = os.environ.get("HESTIA_TZ", "").strip()
-    if name:
-        return name
+    """The house's zone: HESTIA_TZ, else TZ, else the box's own (/etc/localtime as a link, or
+    /etc/timezone), else UTC. The phone sync and the briefing read Python's local clock, which
+    honours TZ, so this must too or alerts land hours off."""
+    for var in ("HESTIA_TZ", "TZ"):
+        name = os.environ.get(var, "").strip().lstrip(":")
+        if name.startswith("/") and "zoneinfo/" in name:
+            name = name.split("zoneinfo/", 1)[1]
+        if name and valid_tz(name):
+            return name
     try:
         target = os.path.realpath("/etc/localtime")
         if "zoneinfo/" in target:
             return target.split("zoneinfo/", 1)[1]
+    except OSError:
+        pass
+    try:
+        name = Path("/etc/timezone").read_text().strip()
+        if name and valid_tz(name):
+            return name
     except OSError:
         pass
     return "UTC"
@@ -231,13 +242,20 @@ def _shift_until(rule: str, delta: dt.timedelta) -> str:
 
 
 def _reweekday(rule: str, old: dt.datetime, new: dt.datetime) -> str:
-    """A weekly rule on one weekday follows its start to a new weekday."""
+    """A rule on weekdays follows its start to new days: every BYDAY entry shifts by the same
+    number of days (Mon and Wed, moved a day later, become Tue and Thu), so the series keeps its
+    shape and its re-keyed exceptions still land on dates it has."""
     days = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
     parts = _rule_parts(rule)
     byday = next((v for k, v in parts if k.upper() == "BYDAY"), None)
-    if byday is None or old.weekday() == new.weekday() or byday.upper() != days[old.weekday()]:
+    shift = (new.date() - old.date()).days % 7
+    if byday is None or shift == 0:
         return rule
-    return _rule_join([(k, days[new.weekday()] if k.upper() == "BYDAY" else v) for k, v in parts])
+    entries = [re.fullmatch(r"([+-]?\d*)([A-Z]{2})", e.strip().upper()) for e in byday.split(",")]
+    if any(m is None or m.group(2) not in days for m in entries) or days[old.weekday()] not in {m.group(2) for m in entries}:
+        return rule
+    moved = ",".join(m.group(1) + days[(days.index(m.group(2)) + shift) % 7] for m in entries)
+    return _rule_join([(k, moved if k.upper() == "BYDAY" else v) for k, v in parts])
 
 
 # ---------- the roster ----------
@@ -600,13 +618,17 @@ _FIELDS = ("title", "notes", "location", "kind", "rrule")
 
 
 def _apply(c, eid: int, ev: dict, new_start: dt.datetime | None, new_end: dt.datetime | None,
-           fields: dict, people, alerts) -> None:
+           fields: dict, people, alerts, all_day: bool | None = None) -> None:
     sets, vals = [], []
     for k in _FIELDS:
         if k in fields and fields[k] is not None:
             sets.append(f"{k}=?")
             vals.append(fields[k])
-    all_day = bool(ev["all_day"])
+    if all_day is None:
+        all_day = bool(ev["all_day"])
+    elif all_day != bool(ev["all_day"]):
+        sets.append("all_day=?")
+        vals.append(1 if all_day else 0)
     if new_start is not None:
         sets += ["start=?", "end=?"]
         vals += [_stamp(new_start, all_day), _stamp(new_end, all_day)]
@@ -623,6 +645,42 @@ def _apply(c, eid: int, ev: dict, new_start: dt.datetime | None, new_end: dt.dat
             c.execute("INSERT INTO cal_alerts(event_id, minutes) VALUES(?,?)", (eid, int(m)))
 
 
+def _switch(ev: dict, all_day: bool | None, start: dt.datetime | None, end: dt.datetime | None,
+            alerts) -> tuple[bool, dt.datetime | None, dt.datetime | None, list | None]:
+    """An all-day event given a clock time becomes timed, and a timed one given only days becomes
+    all-day. A switch needs the new times, and swaps a default alert for the other kind's default."""
+    was = bool(ev["all_day"])
+    if all_day is None or all_day == was:
+        return was, start, end, alerts
+    if start is None or end is None:
+        raise ValueError("Switching between all-day and a clock time needs the new start and end.")
+    if all_day:
+        start = dt.datetime.combine(start.date(), dt.time())
+        end = dt.datetime.combine(max(end.date(), start.date() + dt.timedelta(days=1)), dt.time())
+    if alerts is None:
+        with _conn() as c:
+            current = [r["minutes"] for r in c.execute("SELECT minutes FROM cal_alerts WHERE event_id=?", (ev["id"],))]
+        default = ALL_DAY_ALERT if was else TIMED_ALERT
+        if current == [default]:
+            alerts = [ALL_DAY_ALERT if all_day else TIMED_ALERT]
+    return all_day, start, end, alerts
+
+
+def _retime_moves(c, eid: int, all_day: bool, start: dt.datetime, end: dt.datetime) -> None:
+    """After a switch between all-day and timed, each moved date keeps its day and takes the
+    series' new clock time and length (or becomes whole days), so it reads as the new kind."""
+    for r in c.execute("SELECT * FROM cal_exceptions WHERE event_id=? AND kind='move'", (eid,)).fetchall():
+        s, e = wall(r["start"]), wall(r["end"])
+        if all_day:
+            ns = dt.datetime.combine(s.date(), dt.time())
+            ne = dt.datetime.combine(max(e.date(), s.date() + dt.timedelta(days=1)), dt.time())
+        else:
+            ns = dt.datetime.combine(s.date(), start.time())
+            ne = ns + (end - start)
+        c.execute("UPDATE cal_exceptions SET start=?, end=? WHERE event_id=? AND original_start=?",
+                  (_stamp(ns, all_day), _stamp(ne, all_day), eid, r["original_start"]))
+
+
 def _shift_exceptions(c, src: int, dst: int, delta: dt.timedelta, since: dt.datetime | None = None) -> None:
     """Re-key exceptions after a series' start moves by `delta` (and, for a split, from the old
     event to the new one), so a cancelled or moved occurrence stays cancelled or moved."""
@@ -637,11 +695,13 @@ def _shift_exceptions(c, src: int, dst: int, delta: dt.timedelta, since: dt.date
 
 
 def change_series(eid: int, who: str | None = None, *, start: dt.datetime | None = None,
-                  end: dt.datetime | None = None, people=None, alerts=None, **fields) -> dict:
+                  end: dt.datetime | None = None, people=None, alerts=None, all_day: bool | None = None,
+                  **fields) -> dict:
     """Change the whole series. A new start shifts the series (and its exceptions) by the same
-    span; end defaults to keeping the duration."""
+    span; end defaults to keeping the duration. `all_day` switches between all-day and timed."""
     with _conn() as c:
         ev = _require(c, eid)
+    all_day, start, end, alerts = _switch(ev, all_day, start, end, alerts)
     old_start, old_end = wall(ev["start"]), wall(ev["end"])
     if start is not None and end is None:
         end = start + (old_end - old_start)
@@ -650,21 +710,23 @@ def change_series(eid: int, who: str | None = None, *, start: dt.datetime | None
         if fields.get("rrule") is None and rule:
             fields["rrule"] = _shift_until(_reweekday(rule, old_start, start), start - old_start)
             rule = fields["rrule"]
-        if not ev["all_day"] and end <= start:
+        if end <= start:
             raise ValueError("An event must end after it starts.")
     if (why := check_rule(rule, start or old_start)):
         raise ValueError(f"Unreadable repeat rule: {why}")
 
     def fn(c):
-        _apply(c, eid, ev, start, end, fields, people, alerts)
+        _apply(c, eid, ev, start, end, fields, people, alerts, all_day)
         if start is not None and start != old_start:
             _shift_exceptions(c, eid, eid, start - old_start)
+        if all_day != bool(ev["all_day"]):
+            _retime_moves(c, eid, all_day, start, end)
     return _change(who, "change", f"changed {ev['title']} (every time)", [eid], fn)
 
 
 def change_from(eid: int, from_original: dt.datetime, who: str | None = None, *,
                 start: dt.datetime | None = None, end: dt.datetime | None = None,
-                people=None, alerts=None, **fields) -> dict:
+                people=None, alerts=None, all_day: bool | None = None, **fields) -> dict:
     """Change this occurrence and every later one: the series splits. The old event ends just
     before `from_original`; a new event carries on from there with the changes, and takes the
     later exceptions with it. Earlier occurrences and their exceptions are untouched."""
@@ -673,18 +735,23 @@ def change_from(eid: int, from_original: dt.datetime, who: str | None = None, *,
         snap = _snapshot(c, eid)
     first = wall(ev["start"])
     if not ev["rrule"] or from_original <= first:
-        return change_series(eid, who, start=start, end=end, people=people, alerts=alerts, **fields)
+        return change_series(eid, who, start=start, end=end, people=people, alerts=alerts, all_day=all_day,
+                             **fields)
     if not is_occurrence(ev, from_original):
         raise LookupError(f"{ev['title']} has no occurrence at {from_original}.")
+    all_day, start, end, new_alerts = _switch(ev, all_day, start, end, alerts)
+    if new_alerts is not None:
+        alerts = new_alerts
     dur = wall(ev["end"]) - first
     new_start = start or from_original
     new_end = end or (new_start + dur)
+    if new_end <= new_start:
+        raise ValueError("An event must end after it starts.")
     rule = fields.get("rrule")
     if rule is None:
         rule = _reweekday(_count_left(ev["rrule"], first, from_original), from_original, new_start)
     if (why := check_rule(rule, new_start)):
         raise ValueError(f"Unreadable repeat rule: {why}")
-    all_day = bool(ev["all_day"])
 
     def fn(c):
         c.execute("UPDATE cal_events SET rrule=?, updated_at=? WHERE id=?",
@@ -695,7 +762,7 @@ def change_from(eid: int, from_original: dt.datetime, who: str | None = None, *,
             "INSERT INTO cal_events(uid, kind, title, notes, location, start, end, tz, all_day, rrule, status, "
             "source, created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (f"{uuid.uuid4().hex}@hestia", vals["kind"], vals["title"], vals["notes"], vals["location"],
-             _stamp(new_start, all_day), _stamp(new_end, all_day), ev["tz"], ev["all_day"], rule,
+             _stamp(new_start, all_day), _stamp(new_end, all_day), ev["tz"], 1 if all_day else 0, rule,
              "active", ev["source"], _who(who), now, now))
         nid = cur.lastrowid
         for p in (snap["people"] if people is None else sorted(set(people))):
@@ -703,6 +770,8 @@ def change_from(eid: int, from_original: dt.datetime, who: str | None = None, *,
         for m in (snap["alerts"] if alerts is None else sorted(set(alerts))):
             c.execute("INSERT INTO cal_alerts(event_id, minutes) VALUES(?,?)", (nid, m))
         _shift_exceptions(c, eid, nid, new_start - from_original, since=from_original)
+        if all_day != bool(ev["all_day"]):
+            _retime_moves(c, nid, all_day, new_start, new_end)
         return [nid]
     return _change(who, "split", f"changed {ev['title']} from {from_original:%a %b %-d} on", [eid], fn)
 
@@ -737,14 +806,18 @@ def history(limit: int = 30, eid: int | None = None) -> list[dict]:
     return out
 
 
-def last_change(who: str | None = None) -> dict | None:
-    """The newest change not yet undone (and not itself an undo), optionally by one person."""
+def last_change(who: str | None = None, since: dt.datetime | None = None) -> dict | None:
+    """The newest change not yet undone (and not itself an undo), optionally by one person and
+    no older than `since`."""
     with _conn() as c:
-        q = "SELECT id, who, summary FROM cal_history WHERE undone_at IS NULL AND action != 'undo'"
+        q = "SELECT id, at, who, summary FROM cal_history WHERE undone_at IS NULL AND action != 'undo'"
         args: tuple = ()
         if who:
             q += " AND who=?"
             args = (who,)
+        if since is not None:
+            q += " AND at >= ?"
+            args = (*args, since.isoformat(timespec="seconds"))
         row = c.execute(q + " ORDER BY id DESC LIMIT 1", args).fetchone()
     return dict(row) if row else None
 
@@ -882,7 +955,11 @@ def alert_rows(lo: dt.datetime, hi: dt.datetime) -> list[dict]:
         for o in expand(ev, lo_w - dt.timedelta(minutes=span_back) - dt.timedelta(days=1),
                         hi_w + dt.timedelta(minutes=span_fwd) + dt.timedelta(days=1), house):
             for m in ev["alerts"]:
-                due = aware(o["start"] - dt.timedelta(minutes=m), house)
+                if o["all_day"]:   # a wall time on the day (8am stays 8am across a change)
+                    due = aware(o["start"] - dt.timedelta(minutes=m), house)
+                else:              # real minutes before the start, so a skipped hour cannot eat them
+                    due = (aware(o["start"], house).astimezone(dt.timezone.utc)
+                           - dt.timedelta(minutes=m)).astimezone(ZoneInfo(house))
                 if not (lo < due <= hi):
                     continue
                 ver = hashlib.sha256(f"{o['start']}|{o['end']}|{o['title']}|{ev['updated_at']}".encode()).hexdigest()[:10]

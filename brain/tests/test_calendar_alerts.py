@@ -105,3 +105,12 @@ def test_a_change_from_another_window_pings_the_events_phones(monkeypatch):
     pinged.clear()
     store.add("Trash out", D(2026, 12, 9), D(2026, 12, 10), all_day=True)
     assert pinged == [("reminder", True, {"alex-17pro", "dawn-15", "matt-se"})]
+
+
+def test_an_alert_before_a_3am_start_on_the_spring_forward_day_is_a_real_hour_early():
+    # 2am does not exist on Mar 14 2027; the alert is an hour before 3am EDT, at 1am EST.
+    store.add("Feed the puppies", D(2027, 3, 14, 3), D(2027, 3, 14, 3, 30), people=["matt"])
+    (row,) = cal_rows(synced("matt-se", now=D(2027, 3, 13, 12, tzinfo=NY)))
+    assert row["due_at"] == "2027-03-14T01:00:00-05:00"
+    store.add("Camp", D(2027, 3, 14), D(2027, 3, 15), all_day=True, people=["matt"])
+    assert "2027-03-14T08:00:00-04:00" in [r["due_at"] for r in cal_rows(synced("matt-se", now=D(2027, 3, 13, 12, tzinfo=NY)))]

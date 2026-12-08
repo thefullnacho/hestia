@@ -42,7 +42,7 @@ SCHEMA = {
             "all-day event. 'change': 'target' (+ 'on' for which date) and what changes ('when', "
             "'title', 'repeat', 'people', 'location', 'notes'); for a repeating event say 'scope': "
             "'this' (one date), 'this_and_later', or 'series'. 'cancel': 'target' + 'on', scope 'this' "
-            "(default) or 'this_and_later'. 'undo' reverses the last change, or 'change_id'. 'people' "
+            "(default) or 'this_and_later'. 'undo' reverses this chat's own recent change, or 'change_id'. 'people' "
             "lists who the calendar knows; 'add_person' adds one ('name', 'aliases') ONLY after the "
             "user says yes. 'follow': the speaker (or 'name') also gets alerts for 'people' ('also tell me "
             "about the kids' things'). If the tool answers with a question (which one, who is that), ask the user "
@@ -600,11 +600,20 @@ def _schedules(when, now):
     return msg
 
 
+UNDO_WINDOW = dt.timedelta(minutes=30)
+
+
 def _undo(change_id):
     if change_id is None:
-        last = store.last_change()
+        # A bare "undo" takes back only this window's own change from the last half hour, never
+        # one made in the app, by an import or by someone else; anything older needs its number.
+        last = store.last_change(store._who(None), since=dt.datetime.now() - UNDO_WINDOW)
         if last is None:
-            return "Couldn't undo: there is no calendar change to undo."
+            recent = [r for r in store.history(5) if not r.get("undone_at") and r["action"] != "undo"]
+            if not recent:
+                return "Couldn't undo: there is no calendar change to undo."
+            return ("Which change? Nothing changed here in the last half hour. Recent changes: " + "; ".join(
+                f"#{r['id']} {r['summary']} (by {r['who']})" for r in recent) + ". Say undo with the number.")
         change_id = last["id"]
     try:
         res = store.undo(int(change_id))

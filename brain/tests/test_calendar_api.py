@@ -110,3 +110,33 @@ def test_the_view_is_served_and_on_the_menu(client):
     assert r.status_code == 200 and "X-Hestia-Calendar" in r.text
     page = client.get("/app").text
     assert 'data-view="calendar"' in page and "/app/calendar.js" in page
+
+
+# ---------- review fixes (PR #2) ----------
+
+def test_giving_an_all_day_event_a_time_makes_it_timed_and_clearing_it_makes_it_all_day(client):
+    eid = store.add("Fridge repair", D(2026, 12, 10), D(2026, 12, 11), all_day=True)["id"]
+    r = post(client, f"/api/calendar/events/{eid}/change",
+             {"scope": "series", "date": "2026-12-10", "time": "15:00", "end_time": "16:00"})
+    assert r.status_code == 200, r.text
+    assert [o["start"] for o in store.occurrences(D(2026, 12, 10), D(2026, 12, 11))] == [D(2026, 12, 10, 15)]
+    r = post(client, f"/api/calendar/events/{eid}/change", {"scope": "series", "date": "2026-12-10", "time": ""})
+    assert r.status_code == 200, r.text
+    ev = store.get(eid)
+    assert ev["all_day"] and (ev["start"], ev["end"]) == ("2026-12-10", "2026-12-11")
+
+
+def test_one_date_cannot_switch_between_all_day_and_timed(client):
+    eid = store.add("Trash", D(2026, 12, 7), D(2026, 12, 8), all_day=True, rrule="FREQ=WEEKLY")["id"]
+    r = post(client, f"/api/calendar/events/{eid}/change", {"scope": "this", "original_start": "2026-12-14T00:00:00",
+                                                           "date": "2026-12-14", "time": "07:00"})
+    assert r.status_code == 409 and "all-day" in r.json()["error"]
+    assert store.get(eid)["exceptions"] == []
+
+
+def test_an_overnight_event_edits_with_its_end_on_the_next_day(client):
+    eid = store.add("Night shift", D(2026, 12, 10, 22), D(2026, 12, 11, 1))["id"]
+    r = post(client, f"/api/calendar/events/{eid}/change", {"scope": "series", "date": "2026-12-10", "time": "22:30",
+                                                           "end_time": "01:00", "end_date": "2026-12-11"})
+    assert r.status_code == 200, r.text
+    assert (store.get(eid)["start"], store.get(eid)["end"]) == ("2026-12-10T22:30:00", "2026-12-11T01:00:00")

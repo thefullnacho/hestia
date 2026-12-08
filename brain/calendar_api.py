@@ -159,12 +159,16 @@ def change_event(eid: int, data: dict) -> dict:
     people = _people(data)
     alerts = data.get("alerts")
     house = store.house_tz()
-    to_ev = (lambda d: d) if ev["all_day"] else (lambda d: store.convert(d, house, ev["tz"]))
     times = _times(data)
+    all_day = bool(ev["all_day"]) if times is None else times[2]
+    to_ev = (lambda d: d) if all_day else (lambda d: store.convert(d, house, ev["tz"]))
     orig = _original(ev, data) if ev["rrule"] or scope != "series" else store.wall(ev["start"])
     if scope == "this":
         if times is None or fields or people is not None or data.get("repeat") is not None:
             raise ValueError("One date can only move; change the rest from this date on, or every time.")
+        if all_day != bool(ev["all_day"]):
+            raise ValueError("One date cannot switch between all-day and a clock time; "
+                             "change it from this date on, or every time.")
         res = store.move_occurrence(eid, orig, to_ev(times[0]), to_ev(times[1]), who=WHO)
         return {"ok": True, "change": res["change"]}
     start = end = None
@@ -178,9 +182,11 @@ def change_event(eid: int, data: dict) -> dict:
     if rule is not None:
         fields["rrule"] = rule[0]
     if scope == "this_and_later" and ev["rrule"]:
-        res = store.change_from(eid, orig, who=WHO, start=start, end=end, people=people, alerts=alerts, **fields)
+        res = store.change_from(eid, orig, who=WHO, start=start, end=end, people=people, alerts=alerts,
+                                all_day=all_day, **fields)
     else:
-        res = store.change_series(eid, who=WHO, start=start, end=end, people=people, alerts=alerts, **fields)
+        res = store.change_series(eid, who=WHO, start=start, end=end, people=people, alerts=alerts,
+                                  all_day=all_day, **fields)
     return {"ok": True, "change": res["change"]}
 
 

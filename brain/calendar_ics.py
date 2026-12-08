@@ -35,7 +35,8 @@ _EXOTIC_FREQ = ("SECONDLY", "MINUTELY", "HOURLY")
 # ---------- writing ----------
 
 def _esc(text: str) -> str:
-    return (text or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+    text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    return text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
 
 def _fold(line: str) -> list[str]:

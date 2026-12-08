@@ -241,3 +241,75 @@ def test_moving_a_split_series_earlier_keeps_its_end_in_step():
     cal.change_series(eid, start=D(2026, 12, 1, 15))      # the old half, half an hour earlier
     assert starts(D(2026, 12, 1), D(2026, 12, 23)) == [
         D(2026, 12, 1, 15), D(2026, 12, 8, 15), D(2026, 12, 15, 17), D(2026, 12, 22, 17)]
+
+
+# ---------- review fixes (PR #2) ----------
+
+def test_moving_a_two_weekday_series_shifts_both_days_and_a_cancelled_date_stays_cancelled():
+    eid = cal.add("Swim", D(2026, 12, 7, 17), D(2026, 12, 7, 18), rrule="FREQ=WEEKLY;BYDAY=MO,WE")["id"]
+    cal.cancel_occurrence(eid, D(2026, 12, 9, 17))
+    cal.change_series(eid, start=D(2026, 12, 8, 17))        # a day later: Tue and Thu
+    assert cal.get(eid)["rrule"] == "FREQ=WEEKLY;BYDAY=TU,TH"
+    assert starts(D(2026, 12, 7), D(2026, 12, 18)) == [D(2026, 12, 8, 17), D(2026, 12, 15, 17), D(2026, 12, 17, 17)]
+
+
+def test_a_monthly_nth_weekday_rule_keeps_its_number_when_it_moves():
+    assert cal._reweekday("FREQ=MONTHLY;BYDAY=2TU", D(2026, 12, 8), D(2026, 12, 9)) == "FREQ=MONTHLY;BYDAY=2WE"
+    assert cal._reweekday("FREQ=WEEKLY;BYDAY=TU", D(2026, 12, 8), D(2026, 12, 15)) == "FREQ=WEEKLY;BYDAY=TU"
+
+
+def test_an_all_day_event_given_a_time_becomes_timed_and_back():
+    eid = cal.add("Fridge repair", D(2026, 12, 10), D(2026, 12, 11), all_day=True)["id"]
+    cal.change_series(eid, start=D(2026, 12, 10, 15), end=D(2026, 12, 10, 16), all_day=False)
+    ev = cal.get(eid)
+    assert (ev["all_day"], ev["start"], ev["end"], ev["alerts"]) == (False, "2026-12-10T15:00:00", "2026-12-10T16:00:00",
+                                                                     [cal.TIMED_ALERT])
+    assert starts(D(2026, 12, 10), D(2026, 12, 11)) == [D(2026, 12, 10, 15)]
+    cal.change_series(eid, start=D(2026, 12, 10), end=D(2026, 12, 11), all_day=True)
+    ev = cal.get(eid)
+    assert (ev["all_day"], ev["start"], ev["end"], ev["alerts"]) == (True, "2026-12-10", "2026-12-11", [cal.ALL_DAY_ALERT])
+    assert starts(D(2026, 12, 10), D(2026, 12, 11)) == [D(2026, 12, 10)]
+
+
+def test_a_switch_keeps_a_moved_date_on_its_day_as_the_new_kind_and_undoes_exactly():
+    eid = cal.add("Trash", D(2026, 12, 7), D(2026, 12, 8), all_day=True, rrule="FREQ=WEEKLY")["id"]
+    cal.move_occurrence(eid, D(2026, 12, 14), D(2026, 12, 15), D(2026, 12, 16))
+    before = state(eid)
+    res = cal.change_series(eid, start=D(2026, 12, 7, 7), end=D(2026, 12, 7, 7, 30), all_day=False)
+    assert starts(D(2026, 12, 7), D(2026, 12, 22)) == [D(2026, 12, 7, 7), D(2026, 12, 15, 7), D(2026, 12, 21, 7)]
+    cal.undo(res["change"])
+    assert state(eid) == before
+
+
+def test_a_switch_from_a_date_on_splits_into_the_new_kind():
+    eid = weekly()
+    cal.change_from(eid, D(2026, 11, 3, 15, 30), start=D(2026, 11, 3), end=D(2026, 11, 4), all_day=True)
+    occ = cal.occurrences(D(2026, 10, 27), D(2026, 11, 11))
+    assert [(o["start"], o["all_day"]) for o in occ] == [(D(2026, 10, 27, 15, 30), False), (D(2026, 11, 3), True),
+                                                         (D(2026, 11, 10), True)]
+
+
+def test_a_switch_needs_both_times_and_an_all_day_end_must_follow_its_start():
+    eid = cal.add("Fair", D(2026, 12, 10), D(2026, 12, 11), all_day=True)["id"]
+    with pytest.raises(ValueError):
+        cal.change_series(eid, all_day=False)
+    with pytest.raises(ValueError):
+        cal.move_occurrence(eid, D(2026, 12, 10), D(2026, 12, 12), D(2026, 12, 11))
+
+
+def test_the_house_zone_honours_tz_after_hestia_tz(monkeypatch):
+    monkeypatch.delenv("HESTIA_TZ")
+    monkeypatch.setenv("TZ", "America/Denver")
+    assert cal.house_tz() == "America/Denver"
+    monkeypatch.setenv("TZ", ":/usr/share/zoneinfo/Europe/Paris")
+    assert cal.house_tz() == "Europe/Paris"
+    monkeypatch.setenv("HESTIA_TZ", "America/New_York")
+    assert cal.house_tz() == "America/New_York"
+
+
+def test_bare_undo_finds_only_ones_own_recent_change():
+    eid = weekly()
+    cal.cancel_occurrence(eid, D(2026, 10, 27, 15, 30), who="app")
+    assert cal.last_change("household") is not None          # the add, by the household
+    assert cal.last_change("household")["summary"].startswith("added")
+    assert cal.last_change("household", since=dt.datetime.now() + dt.timedelta(minutes=1)) is None

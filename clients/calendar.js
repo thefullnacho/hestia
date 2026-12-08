@@ -104,11 +104,15 @@
     const editing = Boolean(ev);
     const s = occ ? occ.start : iso(new Date()) + 'T';
     const allDay = occ ? occ.all_day : true;
-    const endDay = occ && occ.all_day ? iso(addDays(new Date(occ.end.slice(0, 10) + 'T12:00'), -1)) : '';
+    // All-day: the last day shown is the day before the exclusive end. Timed: the end's own day,
+    // only when it is a later day (10pm to 1am), so an overnight edit keeps its end.
+    const endDay = !occ ? '' : occ.all_day ? iso(addDays(new Date(occ.end.slice(0, 10) + 'T12:00'), -1))
+      : occ.end.slice(0, 10) > occ.start.slice(0, 10) ? occ.end.slice(0, 10) : '';
     const people = new Set(ev ? ev.people : (person ? [person] : []));
     const dlg = sheet();
     dlg.dataset.event = ev ? ev.id : '';
     dlg.dataset.orig = occ ? occ.original_start : '';
+    dlg.calEvent = ev || null;
     dlg.innerHTML = '<form method="dialog" class="cal-form">' +
       '<h2 id="calSheetTitle">' + (editing ? 'Edit' : 'Add to the calendar') + '</h2>' +
       (editing && ev.rrule ? '<p class="meta">' + esc(ev.repeat_words) + '</p>' +
@@ -121,7 +125,7 @@
       field('Time <small class="meta">(blank for all day)</small>', '<input class="g-input" type="time" name="time" value="' +
         esc(allDay ? '' : s.slice(11, 16)) + '">') +
       field('Ends', '<input class="g-input" type="time" name="end_time" value="' + esc(occ && !allDay ? occ.end.slice(11, 16) : '') + '">') +
-      field('Last day <small class="meta">(all-day, several days)</small>', '<input class="g-input" type="date" name="end_date" value="' + esc(endDay) + '">') +
+      field('Last day <small class="meta">(several days, or an end after midnight)</small>', '<input class="g-input" type="date" name="end_date" value="' + esc(endDay) + '">') +
       field('Repeats', '<input class="g-input" name="repeat" list="calRepeats" placeholder="' + (ev && ev.rrule ? 'leave blank to keep' : 'does not repeat') + '">' +
         '<datalist id="calRepeats">' + REPEATS.map(r => '<option value="' + esc(r) + '">').join('') + '</datalist>') +
       '<div class="g-label">Who</div><div class="chips">' + data.roster.map(r =>
@@ -169,7 +173,13 @@
       } else if (act === 'save') {
         const payload = { ...f, original_start: orig };
         if (!payload.repeat) delete payload.repeat;
-        if (payload.scope === 'this') {   // one date only moves
+        if (payload.scope === 'this') {   // one date only moves: say so rather than drop an edit
+          const ev = dlg.calEvent;
+          const same = (a, b) => [...a].sort().join(',') === [...b].sort().join(',');
+          if (ev && (f.title !== ev.title || f.location !== (ev.location || '') || f.notes !== (ev.notes || '') ||
+                     !same(f.people, ev.people) || f.repeat)) {
+            throw new Error('One date can only change its time. Pick This and later or Every time to change the rest.');
+          }
           for (const k of ['title', 'location', 'notes', 'people']) delete payload[k];
         }
         delete payload.kind;
