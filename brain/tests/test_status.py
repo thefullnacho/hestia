@@ -198,3 +198,20 @@ def test_an_unreadable_status_file_is_a_problem_not_a_crash(tmp_path, monkeypatc
     (tmp_path / "backup-status.json").write_text("{not json")
     b = status._backup()
     assert b["result"] == "unreadable" and b["stale"]
+
+
+def test_phone_mode_reports_the_phone_not_a_gemma_cold_start(monkeypatch):
+    """Jon's first install: "what can you do?" reached status, which said Gemma would cold-start
+    on a box where Gemma never runs."""
+    import backend
+    import push
+    monkeypatch.setattr(backend, "BACKEND", "phone")
+    monkeypatch.setenv("HESTIA_PHONE_MODEL", "/home/h/models/lfm3/LFM3-1.7B-QAD-Q4_0.gguf")
+    monkeypatch.setattr(status.httpx, "get", lambda *a, **kw: (_ for _ in ()).throw(status.httpx.ConnectError("x")))
+    monkeypatch.setattr(push, "devices", lambda: [{"device": "jon", "connected": False}])
+    b = status._brain()
+    text = status._fmt_brain(b)
+    assert "phone mode" in text and "LFM3-1.7B-QAD-Q4_0" in text and "no phone is connected" in text
+    assert "cold-start" not in text and "gemma" not in text.lower()
+    monkeypatch.setattr(push, "devices", lambda: [{"device": "jon", "connected": True}])
+    assert "a phone is connected now" in status._fmt_brain(status._brain())

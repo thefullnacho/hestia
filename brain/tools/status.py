@@ -114,6 +114,12 @@ def _brain() -> dict:
     """Is the inference engine up, and is the resident model actually loaded? A loaded model
     is what makes the brain answer instantly instead of cold-starting on the first request."""
     info = {"ollama_up": False, "version": "", "model": BRAIN_MODEL, "resident": False}
+    import backend  # lazy: backend pulls in the tool registry
+    if backend.deferred():
+        # Phone mode (PHONE-APP.md): the chat model runs on the household's phone, never here,
+        # so "is Gemma resident" is the wrong question and reads as a cold start that never
+        # comes. Ollama on this box serves only the library's embeddings.
+        info.update(phone=True, model=_phone_model(), resident=_phone_connected())
     try:
         info["version"] = httpx.get(f"{OLLAMA_URL}/api/version", timeout=_TIMEOUT).json().get("version", "")
         info["ollama_up"] = True
@@ -122,11 +128,26 @@ def _brain() -> dict:
     try:
         ps = httpx.get(f"{OLLAMA_URL}/api/ps", timeout=_TIMEOUT).json()
         base = BRAIN_MODEL.split(":")[0]
-        info["resident"] = any((m.get("name", "")).split(":")[0] == base
-                               for m in ps.get("models", []))
+        if not info.get("phone"):
+            info["resident"] = any((m.get("name", "")).split(":")[0] == base
+                                   for m in ps.get("models", []))
     except Exception:  # noqa: BLE001
         pass
     return info
+
+
+def _phone_model() -> str:
+    name = os.path.basename(os.environ.get("HESTIA_PHONE_MODEL", "")).removesuffix(".gguf")
+    return name or "the phone model"
+
+
+def _phone_connected() -> bool:
+    """Any phone's app holding its socket open, as push.py records it for every process."""
+    try:
+        import push
+        return any(d["connected"] for d in push.devices())
+    except Exception:  # noqa: BLE001 — status must answer even if the phone table can't be read
+        return False
 
 
 # ---------- GPU (local nvidia-smi) ----------
@@ -391,6 +412,11 @@ def _fmt_services(svcs: list) -> str:
 
 
 def _fmt_brain(b: dict) -> str:
+    if b.get("phone"):
+        where = ("a phone is connected now" if b["resident"]
+                 else "no phone is connected, so chats wait until the app is open")
+        lib = "" if b["ollama_up"] else " Ollama is DOWN, so library search is off."
+        return f"Brain: phone mode, {b['model']} runs on the phone; {where}.{lib}"
     if not b["ollama_up"]:
         return "Brain: Ollama DOWN — the model is not serving."
     res = f"{b['model']} loaded" if b["resident"] else f"{b['model']} NOT loaded (will cold-start)"
