@@ -9,7 +9,7 @@ Hestia is a local-first home assistant: **one stateful brain, many thin windows.
 kitchen mic, and Home Assistant are all clients of that same brain, sharing one memory and one
 tool set. Nothing runs in the cloud. Nothing is exposed to the public internet.
 
-`ARCHITECTURE.md` is the long version. `MEMORY-DESIGN.md` covers the memory plan. `SECURITY.md`
+`ARCHITECTURE.md` is the long version. `MEMORY-DESIGN.md` covers the memory plan. `CALENDAR-DESIGN.md` is the plan for a calendar of Hestia's own (not built). `SECURITY.md`
 and `AUDIT.md` hold the security posture. `PHONE-APP.md` is the draft spec for the iPhone app. Read those before proposing structural changes.
 
 ## Commands
