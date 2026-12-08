@@ -117,9 +117,9 @@ def _reminder_facts(now: dt.datetime) -> list[str]:
 
 
 def _calendar_facts(now: dt.datetime) -> list[str]:
-    """Today's events from the household calendar (HA Local Calendar), plus a heads-up for
-    tomorrow's. A recurring 'trash day' lives here as a row in an .ics file, not as
-    something the model is asked to remember."""
+    """Today's events from the household calendar (calendar_store), plus a heads-up for
+    tomorrow's. A recurring 'trash day' lives there as a repeat rule, not as something the
+    model is asked to remember."""
     today = now.date()
     start = dt.datetime.combine(today, dt.time())
     out = []

@@ -17,7 +17,7 @@ the long version; [MEMORY-DESIGN.md](MEMORY-DESIGN.md) covers the memory plan.)
 
 - **A brain** (`brain/`) — an OpenAI-compatible endpoint (`POST /v1/chat/completions`) wrapping a
   local LLM (Ollama, `gemma4:12b`) with an agent loop. Every client speaks one dialect.
-- **Twelve scoped tools** — `calendar` (the household calendar, backed by HA's Local Calendar),
+- **Twelve scoped tools** — `calendar` (the household calendar, Hestia's own store: people, repeats, one-off changes, undo),
   `goals` (household goals: the model drafts a dated plan, a person approves it, code tracks it),
   `home` (control Home Assistant), `media` (Plex + *arr), `memory`, `records`, `recipe` (the
   household's recipe collection), `reminder`, `search`, `shopping` (the household shopping list,
@@ -40,10 +40,10 @@ the long version; [MEMORY-DESIGN.md](MEMORY-DESIGN.md) covers the memory plan.)
   and anything the garden pest model flagged overnight (`brain/briefing.py`, `hestia-briefing.timer`;
   a timer fires it, the model only narrates — and there's a fallback if the model is down)
 - "We're out of olive oil" by voice → the shopping list (HA `todo.shopping_list`), deduped
-- "Put the vet on the calendar for Tuesday at 2" → an event in HA's Local Calendar, visible in
-  the HA app on every phone; the tool resolves the date, and the daily briefing reads the
-  day's events back. Trash day is a recurring row in an `.ics` file, not a fact the model is
-  asked to remember
+- "Put Matt's practice on the calendar every Tuesday at 3:30" → a repeating event for Matt in
+  Hestia's own calendar; code resolves the date and the repeat and says back what it understood,
+  the phones get alerts and a subscribable feed, and the daily briefing reads the day's events
+  back. Trash day is a repeat rule, not a fact the model is asked to remember
 - "Vaccinated the dogs today" / "got a new puppy, Biscuit, she's a corgi" → real entities and a
   dated event log in SQLite
 - Growing-degree-day pest watch for the garden (`brain/pest_watch.py`, biofix observed in the field)
