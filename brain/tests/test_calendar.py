@@ -268,3 +268,22 @@ def test_briefing_lists_today_and_tomorrow():
 
 def test_briefing_quiet_day_adds_nothing():
     assert briefing._calendar_facts(D(2026, 12, 20, 7, 10)) == []
+
+
+# ---------- rotating schedules ----------
+
+def test_is_today_a_new_schedule_day_is_a_lookup():
+    store.add_person("Dad")
+    store.add_person("Jen")
+    run(action="add", title="Work", when="today", repeat="2 on 2 off", people=["Dad"])
+    run(action="add", title="A week", when="Monday", repeat="every other week", kind="schedule", people=["Jen"])
+    out = run(action="schedules")
+    assert out == "Yes, today is a new schedule day for: Work (Dad); A week (Jen)."
+    out = run(action="schedules", when="tomorrow")   # day two of Dad's block, Jen's off-week
+    assert out == "No, tomorrow is not a new schedule day. Next: Work (Dad) on Fri Dec 11; A week (Jen) on Mon Dec 21."
+    assert run(action="schedules", when="Friday").startswith("Yes, Fri Dec 11 is a new schedule day for: Work (Dad).")
+
+
+def test_schedules_with_none_on_the_calendar_says_how_to_add_one():
+    assert run(action="schedules").startswith("No schedules on the calendar.")
+    assert not tool_contract.mutation("calendar", {"action": "schedules"})

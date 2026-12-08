@@ -45,12 +45,14 @@ SCHEMA = {
             "lists who the calendar knows; 'add_person' adds one ('name', 'aliases') ONLY after the "
             "user says yes. If the tool answers with a question (which one, who is that), ask the user "
             "exactly that; when they answer, call again with 'event_id' or the narrower words. Use "
-            "'reminder' instead for a one-off phone ping or a timer."),
+            "'reminder' instead for a one-off phone ping or a timer. A rotation (work shifts, A and B weeks, "
+            "'2 on 2 off') is added with kind 'schedule'; 'schedules' answers 'is today a new schedule "
+            "day?' for 'when' (default today)."),
         "parameters": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["show", "find", "add", "change", "cancel", "undo",
-                                                      "people", "add_person"]},
+                                                      "people", "add_person", "schedules"]},
                 "when": {"type": "string", "description": "show: the range as said ('today', 'this week'). add: the date/time verbatim ('Tuesday at 3:30pm', 'Sept 14'). change: the new date/time verbatim ('4pm', 'Thursday at 5')."},
                 "title": {"type": "string", "description": "add: what it is ('Practice'). change: a new title."},
                 "target": {"type": "string", "description": "find/change/cancel: words naming the event as said ('Matt's practice', 'dentist')."},
@@ -62,6 +64,7 @@ SCHEMA = {
                 "notes": {"type": "string"},
                 "location": {"type": "string"},
                 "duration_minutes": {"type": "integer", "description": "add/change: how long a timed event lasts; default 60"},
+                "kind": {"type": "string", "enum": ["event", "schedule"], "description": "add: 'schedule' for a named rotation ('Dad's work', 'A week')"},
                 "change_id": {"type": "integer", "description": "undo: the change number from a receipt"},
                 "name": {"type": "string", "description": "add_person: the person's name"},
                 "aliases": {"type": "array", "items": {"type": "string"}, "description": "add_person: nicknames"},
@@ -86,6 +89,18 @@ def _now() -> dt.datetime:
 
 
 # ---------- ranges ----------
+
+def _date_phrase(phrase: str, now: dt.datetime) -> dt.datetime | None:
+    """A phrase naming a day, with no clock time ('today', 'Monday', 'Dec 9'). Read from the start
+    of today, so a day is still today's until it ends: 'Monday' said on a Monday afternoon is
+    today, not next week (a clock time later today would be too, by the same rule)."""
+    s = (phrase or "").strip().lower()
+    if s in ("today", "tonight"):
+        return dt.datetime.combine(now.date(), dt.time(9))
+    if s in ("tomorrow", "tmrw"):
+        return dt.datetime.combine(now.date() + dt.timedelta(days=1), dt.time(9))
+    return parse_when(phrase, dt.datetime.combine(now.date(), dt.time()))
+
 
 def _day(d: dt.date) -> tuple[dt.datetime, dt.datetime]:
     s = dt.datetime.combine(d, dt.time())
@@ -117,7 +132,7 @@ def _range(when: str | None, now: dt.datetime) -> tuple[dt.datetime, dt.datetime
     if s in ("this month", "month", "the month"):
         first_next = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
         return dt.datetime.combine(today, dt.time()), dt.datetime.combine(first_next, dt.time()), "the rest of this month"
-    d = parse_when(s, now)
+    d = _date_phrase(s, now)
     if d is None:
         return None
     return (*_day(d.date()), d.strftime("%A %b %-d"))
@@ -336,7 +351,7 @@ def _new_start(when: str, occ: dict, now: dt.datetime) -> dt.datetime | None:
         if occ["all_day"]:
             return dt.datetime.combine(day, dt.time())
         return dt.datetime.combine(day, dt.time(clk[0], clk[1]))
-    d = parse_when(when, now)
+    d = parse_when(when, now) if _CLOCK_RE.search(when) else _date_phrase(when, now)
     if d is None:
         return None
     if occ["all_day"] or not _CLOCK_RE.search(when):
@@ -402,13 +417,14 @@ def _find(target, people_names, now):
     return "Found on the calendar" + more + ":\n" + "\n".join(lines)
 
 
-def _add(title, when, repeat, people_names, notes, location, duration_minutes, now, kind="event"):
+def _add(title, when, repeat, people_names, notes, location, duration_minutes, now, kind=None):
+    kind = kind or "event"
     title = (title or "").strip()
     if not title:
         return "Error: 'add' needs a title (what the event is)."
     if not (when or "").strip():
         return "Error: 'add' needs 'when' (the user's date phrase, verbatim)."
-    start = parse_when(when, now)
+    start = parse_when(when, now) if _CLOCK_RE.search(when) else _date_phrase(when, now)
     if start is None:
         return (f"I couldn't read the date '{when}'. Try 'Tuesday at 2pm', 'tomorrow "
                 f"morning', or a date like 'September 14'.")
@@ -555,6 +571,33 @@ def _cancel(target, event_id, on, scope, now):
             f"Change #{res['change']}; say undo to take it back.")
 
 
+def _schedules(when, now):
+    """'Is today a new schedule day?' as a lookup: which named schedules start a block that day."""
+    rng = _range(when or "today", now)
+    if rng is None:
+        return f"I couldn't read '{when}' as a day. Try 'today', 'tomorrow' or 'Monday'."
+    day = rng[0].date()
+    label = "today" if day == now.date() else ("tomorrow" if day == now.date() + dt.timedelta(days=1)
+                                                else f"{day:%a %b %-d}")
+    starting, others = store.schedule_starts(day)
+    if not starting and not others:
+        return "No schedules on the calendar. Add one with kind 'schedule', like Dad's work, 2 on 2 off."
+
+    def name(ev_or_occ):
+        who = f" ({_who(ev_or_occ['people'])})" if ev_or_occ["people"] else ""
+        return f"{ev_or_occ['title']}{who}"
+    if starting:
+        msg = f"Yes, {label} is a new schedule day for: " + "; ".join(
+            name(o) + ("" if o["all_day"] else f" at {_clock(o['start'])}") for o in starting) + "."
+    else:
+        msg = f"No, {label} is not a new schedule day."
+    if others:
+        msg += " Next: " + "; ".join(
+            name(x["event"]) + (f" on {x['next']['start']:%a %b %-d}" if x["next"] else " (nothing coming up)")
+            for x in others) + "."
+    return msg
+
+
 def _undo(change_id):
     if change_id is None:
         last = store.last_change()
@@ -597,14 +640,15 @@ def execute(action: str, when: str | None = None, title: str | None = None, targ
             on: str | None = None, event_id: int | None = None, scope: str | None = None,
             repeat: str | None = None, people: list[str] | None = None, notes: str | None = None,
             location: str | None = None, duration_minutes: int | None = None,
-            change_id: int | None = None, name: str | None = None, aliases: list[str] | None = None) -> str:
+            change_id: int | None = None, name: str | None = None, aliases: list[str] | None = None,
+            kind: str | None = None) -> str:
     now = _now()
     if action == "show":
         return _show(when, people, now)
     if action == "find":
         return _find(target or title, people, now)
     if action == "add":
-        return _add(title, when, repeat, people, notes, location, duration_minutes, now)
+        return _add(title, when, repeat, people, notes, location, duration_minutes, now, kind)
     if action == "change":
         return _change(target, event_id, on, scope, when, title, repeat, people, notes, location,
                        duration_minutes, now)
@@ -612,6 +656,8 @@ def execute(action: str, when: str | None = None, title: str | None = None, targ
         return _cancel(target, event_id, on, scope, now)
     if action == "undo":
         return _undo(change_id)
+    if action == "schedules":
+        return _schedules(when, now)
     if action == "people":
         return _roster()
     if action == "add_person":

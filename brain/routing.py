@@ -75,7 +75,7 @@ INTENT_TOOLS = {
     'calendar': (r"\b(?:calendar|schedule|schedules|scheduled|appointment|appointments|event|events|birthday|birthdays|"
                  r"anniversary|coming up|this week|next week|weekend|practices?|games?|recitals?|rehearsals?|dentist|"
                  r"doctor|orthodontist|reschedul\w*|cancel(?:l?ed)?|postponed|moved to|what does \w+ have|"
-                 r"when(?:'s| is) (?:the|my|our|\w+'s)|undo)\b"),
+                 r"when(?:'s| is) (?:the|my|our|\w+'s)|undo|rotation|shifts?|on call|a week|b week)\b"),
     'shopping': r"\b(?:shopping|grocery|groceries|out of|buy)\b|\badd\b.+\blist\b",
     'memory': r"\b(?:remember|recall|preference|prefer|previously told)\b",
     'records': r"\b(?:log|record|harvest|harvested|picked|vaccinated|thinned)\b",

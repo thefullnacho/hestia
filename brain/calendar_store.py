@@ -911,6 +911,7 @@ def schedule_starts(day: dt.date) -> tuple[list[dict], list[dict]]:
         else:
             nxt = next_occurrence(ev, hi)
             others.append({"event": ev, "next": nxt})
+    others.sort(key=lambda x: (x["next"] is None, x["next"]["start"] if x["next"] else lo))
     return starting, others
 
 
