@@ -175,6 +175,13 @@ GET /v1/phone/reminders?days=14          Authorization: Bearer <device token>
 - **Reminders are one-shot.** The store has no repeating reminders, so each row is one
   notification. If repeats arrive, the box expands each into its occurrences inside the window,
   each with its own `id`, and the app needs no change.
+- **Calendar alerts ride the same list** (CALENDAR-DESIGN.md, "Reminders"). Each occurrence of an
+  event gets one row per alert (`id` `cal-<event>-<occurrence>-<minutes>-<version>`), expanded by
+  the box inside the window, so repeating events need nothing from the app. They go to the phones
+  of the event's people (with the same no-phone fallback as below), to the phones of anyone who
+  follows those people, and to every phone for a whole-house event. The version in the `id` changes
+  whenever the event does, so an event moved after the last sync replaces its old alert. An all-day
+  event's alert fires at 8am that day and its text never names a clock time.
 - **Whose reminders:** a reminder's `person` names who it is for (null is the household). The
   operator ties a device to a person with `python brain/phone.py tie <device> <person>`
   (`-` unties it), kept in `data/phone_people.json`, never guessed from the name. A tied phone

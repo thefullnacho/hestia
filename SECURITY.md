@@ -174,6 +174,12 @@ applies: the socket is on the brain's private address like everything else.
   box. The page keeps each identification as a sighting (photos re-encoded with EXIF, and so GPS,
   stripped, under `data/photos/identify`) for a person to label; `POST /v1/identify` keeps
   nothing. Photos are served back only from that folder. See `brain/identify.py`.
+- The **calendar feeds** (`/calendar/house.ics`, `/calendar/<person>.ics`) take no token, like
+  `/today`: a phone's Calendar app subscribes to a plain URL and cannot send one. They hold the
+  household's schedule (who is where, when), so they are exactly as private as the brain's
+  address, and must never be published beyond the tailnet. The app's calendar writes take the
+  goals page's guard (own header, same origin, JSON). Calendar imports are one-time files run by
+  the operator, never a sync with iCloud or Google. See `brain/calendar_ics.py`.
 
 ## Data
 

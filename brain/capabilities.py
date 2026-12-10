@@ -49,6 +49,7 @@ def _has_search() -> bool:
 def answer() -> str:
     lines = [
         "Remind you of things, and send the reminder to your phone",
+        "Keep the household calendar: who has what, repeats, one-off changes, and alerts on each phone",
         "Keep the house's records: harvests, animals, maintenance and service, wildlife",
         "Track what you have on hand and where it was last put",
         "Answer how-to questions from your library, and show the passage it came from",
@@ -61,8 +62,7 @@ def answer() -> str:
         lines.append("Check the weather, rain and frost for your place")
     if _has_home_assistant():
         lines += ["Turn lights and devices on and off",
-                  "Keep the shopping list",
-                  "Read and add to the household calendar"]
+                  "Keep the shopping list"]
     if _has_media():
         lines.append("Find and request movies, shows and music")
     if _has_search():

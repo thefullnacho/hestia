@@ -1,6 +1,6 @@
 # Calendar: the household's own
 
-Status: designed 2026-12-07, not built.
+Status: designed 2026-12-07, built 2026-12-07 (rollout step 1). Not yet deployed; see "As built" at the end.
 
 ## The idea
 
@@ -161,3 +161,52 @@ and they go back to what they had. So step 3 waits on step 2, however long step 
 - Whether the household's organizer gets every event's alert by default, or opts in per person.
 - TestFlight for children's Apple accounts: check before promising a phone to every child.
 - Whether the iPhone app should show the calendar natively or keep the web view.
+
+## As built (2026-12-07)
+
+Modules: `calendar_store.py` (the tables, expansion, exceptions, history and undo),
+`calendar_text.py` (repeat phrases to rules and back), `tools/calendar.py` (the model's tool),
+`calendar_ics.py` (feeds and imports), `calendar_api.py` (the feeds' routes and the app view's
+API), `clients/calendar.js` (the view). Tests: `brain/tests/test_calendar*.py`, one test or more
+for every edge case listed above.
+
+What differs from the plan above, and why:
+
+- **Three more tables.** `cal_roster` and `cal_aliases` hold names and nicknames (an alias is not
+  unique, so two Matts share "matt" and the tool asks which); anyone a phone is tied to is on the
+  roster without being added. `cal_follows` holds "also tell me about the kids' things", set by
+  the tool's `follow` action or the app.
+- **Default alerts** (an open question): a timed event 60 minutes before, an all-day event 8am that
+  day. Per event they can be changed through the store and the app's API; the view does not edit
+  them yet, and the tool does not take them.
+- **The organizer** gets no alerts by default; following each person is the opt-in.
+- **One date changes only its time.** An exception row holds a new start and end, not a new
+  title, place, notes or people, so the tool asks to change those from that date on, or every
+  time.
+- **A rotation is all-day blocks.** "2 on 2 off" is a schedule whose occurrence is the two-day
+  block, so "is today a new schedule day?" is the block's first day. A shift's clock time goes in
+  the notes.
+- **Words for days in a change.** A bare weekday ("move it to Wednesday") means that weekday
+  nearest the date being changed, within three days either way. A bare day with no clock
+  ("Monday", "today") means today while today lasts.
+- **Undo** refuses when an event changed after the change being undone (undo the later one first),
+  so an undo never clobbers newer work. An import is undoable per event. A bare "undo" in chat
+  takes back only that window's own change from the last half hour; anything else (a change made
+  in the app, by an import, by someone else, or older) needs its change number, and the tool lists
+  the recent ones to pick from.
+- **All-day and timed.** Changing a whole series, or from a date on, can switch an event between
+  all-day and a clock time; a moved date keeps its day and takes the new kind, and a default alert
+  swaps for the other kind's default. One date alone cannot switch.
+- **The feed** names zones by IANA TZID with no VTIMEZONE blocks; Apple and Google Calendar read
+  them. A cancelled date is an EXDATE, a moved one an override with RECURRENCE-ID.
+- **Home Assistant.** The HA-backed code is gone from `tools/calendar.py` in this change, not after
+  the import: once this is deployed, the briefing, Today and the tool read only the store. The best
+  import is HA's own Local Calendar file (on the HA host, `.storage/local_calendar.<name>.ics`):
+  `python calendar_ics.py import <file> --source ha` keeps its repeats. `import-ha` reads HA's API
+  instead and brings each date of a repeat as a single event.
+- **Not done:** a native calendar in the iPhone app (the view is the web view's), and editing
+  alerts or follows from the view (follows can be added through its API).
+
+Deploying (the operator's step): `uv sync --project brain` (adds `python-dateutil`), restart the
+brain, import the old calendar, then subscribe the phones to `/calendar/<person>.ics`.
+

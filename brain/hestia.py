@@ -64,6 +64,7 @@ import recipe_drafts  # noqa: E402
 import receipts  # noqa: E402
 import receipts_api  # noqa: E402
 import docs_api  # noqa: E402
+import calendar_api  # noqa: E402
 import library_store  # noqa: E402
 import goals_store  # noqa: E402
 import review_notes  # noqa: E402
@@ -1921,3 +1922,4 @@ app.include_router(goals_api.router())
 app.include_router(memory_api.router())
 app.include_router(receipts_api.router())
 app.include_router(docs_api.router())
+app.include_router(calendar_api.router())

@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/app/theme.css">
 <link rel="stylesheet" href="/app/app.css">
 <title>Hestia</title>
-<!-- One page, four flat views picked by the #hash: #chat (default), #today, #status, #library.
+<!-- One page, flat views picked by the #hash: #chat (default), #today, #calendar, #goals, #status, #library.
      The scripts are plain files served from clients/ so the service worker can cache them:
      core.js (icons, markdown, routing, menu), bridge.js (the iPhone app's native bridge, inert
      in a browser), then one file per view. -->
@@ -25,6 +25,7 @@
 <script defer src="/app/chat.js"></script>
 <script defer src="/app/today.js"></script>
 <script defer src="/app/goals.js"></script>
+<script defer src="/app/calendar.js"></script>
 <script defer src="/app/status.js"></script>
 <script defer src="/app/feed.js"></script>
 <script defer src="/app/library.js"></script>
@@ -36,6 +37,7 @@
     <nav id="menu" aria-label="Hestia" hidden>
       <a class="menu-item" href="#chat" data-view="chat"><span data-icon="chat"></span><span>Chat</span></a>
       <a class="menu-item" href="#today" data-view="today"><span data-icon="today"></span><span>Today</span><span class="hint">instant</span></a>
+      <a class="menu-item" href="#calendar" data-view="calendar"><span data-icon="calendar"></span><span>Calendar</span></a>
       <a class="menu-item" href="#goals" data-view="goals"><span data-icon="goals"></span><span>Goals</span></a>
       <a class="menu-item" href="#status" data-view="status"><span data-icon="status"></span><span>Status</span></a>
       <a class="menu-item" href="#library" data-view="library"><span data-icon="library"></span><span>Library</span></a>
@@ -115,6 +117,17 @@
         </div>
         <p class="muted" style="margin:0">Straight from the stores. No model, no GPU.</p>
         <div id="todayBody"><div class="empty">Loading…</div></div>
+      </div>
+    </section>
+
+    <section id="view-calendar" class="view" aria-label="Calendar" hidden>
+      <div class="view-scroll">
+        <div class="view-head">
+          <h1 tabindex="-1">Calendar</h1><span class="spacer"></span>
+          <button class="pill-btn" id="calAdd">Add</button>
+        </div>
+        <p class="muted" style="margin:0">The house's calendar, by hand. No model. Every change can be undone.</p>
+        <div id="calBody"><div class="empty">Loading…</div></div>
       </div>
     </section>
 

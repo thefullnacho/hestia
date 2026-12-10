@@ -34,7 +34,8 @@ def bare_box(monkeypatch):
 def test_a_pilot_box_offers_nothing_it_cannot_reach(bare_box):
     out = capabilities.answer()
     assert "reminder" in out.lower() and "library" in out.lower()
-    for absent in ("lights", "shopping", "calendar", "weather", "movies", "Search the web"):
+    assert "calendar" in out   # the calendar is Hestia's own now, not Home Assistant's
+    for absent in ("lights", "shopping", "weather", "movies", "Search the web"):
         assert absent not in out
 
 
