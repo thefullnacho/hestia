@@ -67,8 +67,10 @@ def test_it_is_not_note_taken_or_claim_guarded():
 def test_a_pilot_box_is_never_offered_a_tool_it_cannot_serve(bare_box, monkeypatch):
     """Jon's box offered search with no SearXNG behind it, and the raw error reached him."""
     monkeypatch.setattr(capabilities, "unavailable_tools", capabilities._unavailable_tools)
-    assert capabilities.unavailable_tools() == {"home", "shopping", "calendar", "media", "search", "weather"}
+    assert capabilities.unavailable_tools() == {"home", "shopping", "media", "search", "weather"}
     import routing
+    # The calendar is Hestia's own store, so a box with no Home Assistant still offers it.
+    assert "calendar" in {s["function"]["name"] for s in routing.request_schemas("what's on the calendar this week")}
     for text in ("search the web for github.com news", "turn on the kitchen lights", "what's the weather"):
         names = {s["function"]["name"] for s in routing.request_schemas(text)}
         assert not names & capabilities.unavailable_tools(), text
