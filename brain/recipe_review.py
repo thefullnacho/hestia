@@ -28,7 +28,11 @@ async def worker(fn, *args):
         global _busy
         _busy = False
     future.add_done_callback(release)
-    return await asyncio.wait_for(asyncio.shield(future), 50)
+    try:
+        return await asyncio.wait_for(asyncio.shield(future), 50)
+    finally:
+        if future.done():
+            _busy = False
 
 
 def blank_candidate(source):
