@@ -20,7 +20,11 @@ LINK_ONLY_REPLY = ("I can't read Facebook or Instagram links: they only show a l
                    "recipe, and paste the recipe itself.")
 _RECIPE_IMPORT = ("If it's a recipe or a PDF, open Recipes in the app, choose \"Recipe or PDF URL\" "
                   "under Import a recipe, paste the link and press Prepare a draft.")
-_URL = re.compile(r"https?://\S+", re.I)
+# A link with its scheme, or a bare domain a person typed ("github.com/thefullnacho"), held to
+# common top-level domains so a file name (hestia.py) or "e.g." is never read as one.
+_URL = re.compile(r"https?://\S+|(?<![\w@/.:-])(?:www\.)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+                  r"(?:com|org|net|edu|gov|io|dev|app|co|us|uk|ca|de|fr|info|me|ai)"
+                  r"(?![\w-]|\.[a-z])(?:/\S*)?", re.I)
 _ASKS = re.compile(r"\b(?:save|import|add|keep|draft|read|summar\w*|open|what|how|why|can|could|would|"
                    r"please|recipe|tell|look|check)\b|\?", re.I)
 # Completion claims that only a tool receipt may make: an action verb and a store in one
@@ -67,6 +71,8 @@ def pasted_links(text: str) -> list[str]:
     out = []
     for u in _URL.findall(text or ""):
         u = u.rstrip(".,;:!?)]}'\"")
+        if not re.match(r"https?://", u, re.I):
+            u = "https://" + u
         if not _LOGIN_WALLED.match(u) and u not in out:
             out.append(u)
     return out[:MAX_LINKS]
