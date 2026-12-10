@@ -53,7 +53,7 @@ def unavailable_tools() -> set[str]:
     model should not see. Same checks as answer(), so the two never disagree."""
     off = set()
     if not _has_home_assistant():
-        off |= {"home", "shopping", "calendar"}
+        off |= {"home", "shopping"}
     if not _has_media():
         off.add("media")
     if not _has_search():
