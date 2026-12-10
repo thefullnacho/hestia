@@ -12,6 +12,7 @@ import re
 from contextvars import ContextVar
 
 import briefing_store
+import capabilities
 import goals_store
 import records_store
 import tools
@@ -238,4 +239,6 @@ def request_schemas(user_text: str) -> list:
     if (plan['garden_topic'] and is_soil_readout(user_text) and plan.get('soil_available')
             and not explicit):
         return []
-    return [s for s in tools.SCHEMAS if not allow or s['function']['name'] in allow]
+    off = capabilities.unavailable_tools()   # never offer a tool this box can't serve
+    return [s for s in tools.SCHEMAS
+            if (not allow or s['function']['name'] in allow) and s['function']['name'] not in off]

@@ -46,6 +46,23 @@ def _has_search() -> bool:
     return bool(os.environ.get("SEARXNG_URL")) or _has_home_assistant()
 
 
+def unavailable_tools() -> set[str]:
+    """Tools this box cannot serve, so the model is never offered them. A pilot box offered
+    `search` with no SearXNG behind it, and its small model called it badly and showed the
+    person the raw error (Jon's box, 2026-12-08); a call that could only fail is a tool the
+    model should not see. Same checks as answer(), so the two never disagree."""
+    off = set()
+    if not _has_home_assistant():
+        off |= {"home", "shopping", "calendar"}
+    if not _has_media():
+        off.add("media")
+    if not _has_search():
+        off.add("search")
+    if not _has_location():
+        off.add("weather")
+    return off
+
+
 def answer() -> str:
     lines = [
         "Remind you of things, and send the reminder to your phone",
