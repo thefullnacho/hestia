@@ -76,3 +76,25 @@ def test_what_can_you_do_lists_only_what_is_on(calendar_box):
     text = capabilities.answer()
     assert "calendar" in text and "Remind you" in text
     assert "recipes" not in text and "records" not in text and "goals" not in text
+
+
+def test_paths_of_a_module_that_is_off_are_not_there(monkeypatch):
+    monkeypatch.setenv("HESTIA_MODULES", "calendar")
+    for path in ("/queue", "/queue.json", "/queue/3/done", "/board.png", "/whelp", "/whelp/weigh",
+                 "/nfc", "/nfc/log", "/identify", "/v1/identify", "/v1/feed", "/maintenance/due"):
+        assert not modules.path_on(path), path
+    for path in ("/today", "/app", "/health", "/queues", "/v1/chat/completions", "/calendar/house.ics"):
+        assert modules.path_on(path), path
+    monkeypatch.setenv("HESTIA_MODULES", "calendar,chores")
+    assert modules.path_on("/queue") and not modules.path_on("/whelp")
+
+
+def test_the_brain_answers_404_for_a_page_whose_module_is_off(monkeypatch):
+    from fastapi.testclient import TestClient
+    import hestia
+    client = TestClient(hestia.app)
+    monkeypatch.setenv("HESTIA_MODULES", "calendar")
+    assert client.get("/queue.json").status_code == 404
+    assert client.get("/whelp").status_code == 404
+    monkeypatch.setenv("HESTIA_MODULES", "all")
+    assert client.get("/queue.json").status_code != 404

@@ -13,10 +13,10 @@ Everything that lists features reads this one table: the tools offered to the mo
 to two fails a test, so a new one cannot slip in unclassified. Code decides what is on; the
 model only ever sees what is left.
 
-Not yet gated: the capture pages still mounted inline in hestia.py (/queue, /board.png, /whelp,
-/nfc, /identify) answer on every box, though their menu entries hide; and a module's timers are
-whatever systemd units the box enables (a pilot enables none of them). Moving those routes into
-routers mounted per module is the next step.
+The capture pages that predate routers (the queue, the board image, /whelp, /nfc, /identify,
+the feed) are gated by path instead, in PATHS below: a box without the module answers 404, the
+same as a page that was never there. A module's timers are whatever systemd units the box
+enables (a pilot enables none of them).
 """
 from __future__ import annotations
 
@@ -60,6 +60,17 @@ MODULES: dict[str, dict] = {
 }
 
 
+# Pages and APIs mounted inline in hestia.py, by path prefix, and the module each belongs to.
+# The middleware in hestia.py answers 404 for one whose module is off.
+PATHS: dict[str, str] = {
+    "/queue": "chores", "/board.png": "chores",
+    "/whelp": "animals",
+    "/nfc": "records", "/maintenance/due": "records", "/ingest/photo": "records",
+    "/identify": "identify", "/v1/identify": "identify",
+    "/v1/feed": "library",
+}
+
+
 def enabled() -> set[str]:
     """The modules on for this box, always including the core. Read per call (an env lookup),
     so a test can set HESTIA_MODULES without reloading anything. Unknown names are ignored."""
@@ -100,3 +111,13 @@ def router_on(name: str) -> bool:
 def off_tools() -> set[str]:
     on = enabled()
     return {t for m, spec in MODULES.items() if m not in on for t in spec["tools"]}
+
+
+def path_on(path: str) -> bool:
+    """Whether a request path is served on this box: off only under a PATHS prefix whose module
+    is off. "/queue.json" and "/queue/3/done" belong to "/queue"; "/queues" would not."""
+    on = enabled()
+    for prefix, module in PATHS.items():
+        if path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + "."):
+            return module in on
+    return True

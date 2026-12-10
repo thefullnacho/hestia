@@ -183,6 +183,16 @@ STT_RATE = 16000  # faster-whisper wants 16 kHz mono s16le; ffmpeg resamples wha
 app = FastAPI(title="Hestia", version="0.4-phase4")
 
 
+@app.middleware("http")
+async def _module_gate(request: Request, call_next):
+    """A page whose module this box has not turned on (modules.PATHS) is not there: 404, the
+    same answer as a path that never existed. The operator's queue, litter forms and tags live
+    only on a box that runs those modules."""
+    if not modules.path_on(request.url.path):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return await call_next(request)
+
+
 @app.on_event("startup")
 async def _clear_phone_marks() -> None:
     """No phone is connected to a brain that just started (push.reset_connections)."""

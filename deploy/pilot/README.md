@@ -62,7 +62,8 @@ weather with a location, status). Everything else is a module the household turn
 `--modules`, comma separated, from the list in `brain/modules.py`: `calendar`, `home`, `chores`,
 `garden`, `animals`, `records`, `library`, `inventory`, `recipes`, `goals`, `media`, `search`,
 `identify`. A friend who only wants a calendar gets `--modules calendar`. A module that is off
-is not offered to the model, has no Today card or menu entry, and its API is not mounted. Until a
+is not offered to the model, has no Today card or menu entry, and its pages and API answer 404
+(the chore queue, the board, the litter and NFC forms included). Until a
 run names a list every module is on, and a rerun without `--modules` keeps the last list. Change
 it by running setup again with a new `--modules`; the brain restarts with it.
 
