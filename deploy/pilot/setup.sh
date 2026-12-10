@@ -195,6 +195,15 @@ prev="$UNITS/hestia-brain.service.d/pilot.conf"
 [ -n "$LON" ] || LON=$(sed -n 's/^Environment=HESTIA_LON=//p' "$prev" 2>/dev/null || true)
 [ -n "$MODULES" ] || MODULES=$(sed -n 's/^Environment=HESTIA_MODULES=//p' "$prev" 2>/dev/null || true)
 case "$MODULES" in *[!a-z,_]*) die "--modules takes names like calendar,recipes (see brain/modules.py)" ;; esac
+if [ -n "$MODULES" ] && [ "$MODULES" != all ]; then
+  # Names are checked against brain/modules.py, so a typo stops here instead of quietly
+  # giving the household a core-only box.
+  known=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import modules; print(" ".join(sorted(modules.MODULES)))' "$REPO/brain") \
+    || die "could not read the module list from $REPO/brain/modules.py"
+  for m in ${MODULES//,/ }; do
+    case " $known " in *" $m "*) ;; *) die "no module named '$m'; the modules are: $known" ;; esac
+  done
+fi
 if [ -n "$MODULES" ] && [ "$MODULES" != all ]; then ok "modules on: core, $MODULES"
 else todo "every module is on; give --modules (e.g. --modules calendar) to show this household only what it uses"; fi
 [ -n "$LAT" ] && [ -n "$LON" ] \

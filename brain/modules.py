@@ -13,10 +13,10 @@ Everything that lists features reads this one table: the tools offered to the mo
 to two fails a test, so a new one cannot slip in unclassified. Code decides what is on; the
 model only ever sees what is left.
 
-The capture pages that predate routers (the queue, the board image, /whelp, /nfc, /identify,
-the feed) are gated by path instead, in PATHS below: a box without the module answers 404, the
-same as a page that was never there. A module's timers are whatever systemd units the box
-enables (a pilot enables none of them).
+Every path the brain serves is claimed too (PATHS, CORE_PATHS): a page or API whose module is
+off answers 404, the same as one that was never there, and a test fails on an unclaimed route.
+With the calendar off, phones get no calendar alerts; the MCP server lists only tools that are
+on. A module's timers are whatever systemd units the box enables (a pilot enables none).
 """
 from __future__ import annotations
 
@@ -60,15 +60,26 @@ MODULES: dict[str, dict] = {
 }
 
 
-# Pages and APIs mounted inline in hestia.py, by path prefix, and the module each belongs to.
-# The middleware in hestia.py answers 404 for one whose module is off.
+# Every path the brain serves belongs to the core or to one module. PATHS maps a module's
+# prefixes (its inline pages and its routers alike); the middleware in hestia.py answers 404 for
+# one whose module is off. CORE_PATHS is what every box serves. A test walks the app's routes and
+# fails on any path in neither, so a new page cannot ship ungated.
 PATHS: dict[str, str] = {
     "/queue": "chores", "/board.png": "chores",
     "/whelp": "animals",
     "/nfc": "records", "/maintenance/due": "records", "/ingest/photo": "records",
+    "/clips": "records", "/api/clips": "records",
     "/identify": "identify", "/v1/identify": "identify",
-    "/v1/feed": "library",
+    "/v1/feed": "library", "/v1/phone/library": "library", "/api/docs": "library",
+    "/v1/phone/receipts": "inventory", "/api/inventory": "inventory",
+    "/calendar": "calendar", "/api/calendar": "calendar",
+    "/api/goals": "goals",
+    "/recipes": "recipes", "/api/recipes": "recipes",
 }
+CORE_PATHS = ("/", "/app", "/icon.png", "/icon-192.png", "/icon-512.png", "/manifest.json", "/sw.js",
+              "/health", "/status", "/today", "/memory/inbox", "/api/memory", "/v1/chat/completions",
+              "/v1/threads", "/v1/audio", "/v1/model", "/v1/operations", "/v1/phone/reminders",
+              "/docs", "/redoc", "/openapi.json")
 
 
 def enabled() -> set[str]:
@@ -92,6 +103,10 @@ def _on(kind: str, name: str) -> bool:
     return owner is None or owner in enabled()
 
 
+def module_on(name: str) -> bool:
+    return name in enabled()
+
+
 def tool_on(name: str) -> bool:
     return _on("tools", name)
 
@@ -113,11 +128,15 @@ def off_tools() -> set[str]:
     return {t for m, spec in MODULES.items() if m not in on for t in spec["tools"]}
 
 
+def under(path: str, prefix: str) -> bool:
+    """"/queue.json" and "/queue/3/done" are under "/queue"; "/queues" is not. "/" is only itself."""
+    if prefix == "/":
+        return path == "/"
+    return path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + ".")
+
+
 def path_on(path: str) -> bool:
     """Whether a request path is served on this box: off only under a PATHS prefix whose module
-    is off. "/queue.json" and "/queue/3/done" belong to "/queue"; "/queues" would not."""
-    on = enabled()
-    for prefix, module in PATHS.items():
-        if path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + "."):
-            return module in on
-    return True
+    is off."""
+    owner = next((m for prefix, m in PATHS.items() if under(path, prefix)), None)
+    return owner is None or owner in enabled()

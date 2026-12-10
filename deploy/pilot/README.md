@@ -63,7 +63,9 @@ weather with a location, status). Everything else is a module the household turn
 `garden`, `animals`, `records`, `library`, `inventory`, `recipes`, `goals`, `media`, `search`,
 `identify`. A friend who only wants a calendar gets `--modules calendar`. A module that is off
 is not offered to the model, has no Today card or menu entry, and its pages and API answer 404
-(the chore queue, the board, the litter and NFC forms included). Until a
+(the chore queue, the board, the litter and NFC forms included). With `inventory` or `library` off
+the box refuses the iPhone app's receipt or document scans, though the app still shows those
+buttons for now. With `calendar` off, phones get no calendar alerts. Until a
 run names a list every module is on, and a rerun without `--modules` keeps the last list. Change
 it by running setup again with a new `--modules`; the brain restarts with it.
 

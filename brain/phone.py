@@ -196,8 +196,10 @@ def reminders_for(device: str, days: int = REMINDER_DAYS, now: dt.datetime | Non
     # A calendar failure fails the sync (the app keeps what it had) rather than sending a list
     # without the calendar, which the app would read as "drop every calendar alert".
     import calendar_store
+    import modules
     reaches: dict = {}
-    for a in calendar_store.alert_rows(now, until):
+    # A box with the calendar turned off sends no calendar alerts: nobody there can see the event.
+    for a in (calendar_store.alert_rows(now, until) if modules.module_on("calendar") else []):
         who = tuple(a["people"])
         if who not in reaches:
             reaches[who] = device in calendar_store.alert_devices(list(who))

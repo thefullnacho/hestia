@@ -41,6 +41,7 @@ import sys
 from pathlib import Path
 
 import config  # puts brain/ on sys.path + owns paths
+import modules
 import tools
 from tool_contract import validate
 
@@ -100,6 +101,10 @@ def _exposed() -> list[dict]:
     for schema in [*tools.SCHEMAS, *MCP_ONLY.values()]:
         name = schema["function"]["name"]
         if name not in GATES:
+            continue
+        # A tool whose module this box has turned off (modules.py) is not listed; recipe_review
+        # belongs to recipes.
+        if not modules.tool_on("recipe" if name == "recipe_review" else name):
             continue
         schema = copy.deepcopy(schema)
         gate = GATES[name]

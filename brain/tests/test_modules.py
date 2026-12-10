@@ -98,3 +98,59 @@ def test_the_brain_answers_404_for_a_page_whose_module_is_off(monkeypatch):
     assert client.get("/whelp").status_code == 404
     monkeypatch.setenv("HESTIA_MODULES", "all")
     assert client.get("/queue.json").status_code != 404
+
+
+def test_every_route_is_core_or_claimed_by_a_module(monkeypatch):
+    monkeypatch.delenv("HESTIA_MODULES", raising=False)
+    import hestia
+    paths = {getattr(r, "path", "") for r in hestia.app.routes} - {""}
+    loose = [p for p in sorted(paths)
+             if not any(modules.under(p, c) for c in modules.CORE_PATHS)
+             and not any(modules.under(p, prefix) for prefix in modules.PATHS)]
+    assert not loose, f"claim these in modules.PATHS or CORE_PATHS: {loose}"
+
+
+def test_phone_uploads_follow_their_modules(monkeypatch):
+    monkeypatch.setenv("HESTIA_MODULES", "calendar")
+    assert not modules.path_on("/v1/phone/receipts") and not modules.path_on("/v1/phone/library/3")
+    assert modules.path_on("/v1/phone/reminders")
+
+
+def test_no_calendar_alerts_reach_a_phone_when_the_calendar_is_off(monkeypatch):
+    import calendar_store
+    import phone
+    seen = []
+    monkeypatch.setattr(calendar_store, "alert_rows", lambda *a, **k: seen.append(1) or [])
+    monkeypatch.setattr(phone, "_devices", lambda: {"p": "x"}, raising=False)
+    monkeypatch.setenv("HESTIA_MODULES", "goals")
+    try:
+        phone.reminders_for("p")
+    except Exception:  # noqa: BLE001 - only whether the calendar was read matters here
+        pass
+    assert not seen
+    monkeypatch.setenv("HESTIA_MODULES", "calendar")
+    try:
+        phone.reminders_for("p")
+    except Exception:  # noqa: BLE001
+        pass
+    assert seen
+
+
+def test_mcp_lists_no_tool_from_a_module_that_is_off(monkeypatch):
+    import mcp_server
+    monkeypatch.setenv("HESTIA_MODULES", "calendar")
+    names = {t["name"] for t in mcp_server._tool_list()}
+    assert "calendar" in names
+    assert not names & {"records", "goals", "recipe", "recipe_review", "inventory"}
+    text, is_error = mcp_server._call("recipe_review", {"action": "pending"})
+    assert is_error and "no such tool" in text
+
+
+def test_garden_context_needs_the_garden_module(monkeypatch):
+    import records_store
+    monkeypatch.setattr(records_store, "garden_lookup", lambda text: "Bed 2: carrots")
+    monkeypatch.setenv("HESTIA_MODULES", "calendar")
+    plan = routing.context_plan("how are the carrots in bed 2")
+    assert not plan["garden_focus"] and not plan["garden_topic"] and not plan["soil"] and not plan["lights"]
+    monkeypatch.setenv("HESTIA_MODULES", "all")
+    assert routing.context_plan("how are the carrots in bed 2")["garden_focus"]
