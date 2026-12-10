@@ -120,11 +120,20 @@ async function health() {
   try {
     const r = await fetch('/health');
     ok = r.ok;
-    info = ok ? await r.json().catch(() => null) : null;
+    // A 503 (the model server down) still says which modules are on.
+    info = await r.json().catch(() => null);
   } catch {}
   ember.set('brain', ok);
+  // The modules this box has on (brain/modules.py): a menu entry for one that is off goes away.
+  // An older brain sends no list, and then nothing is hidden.
+  if (info && Array.isArray(info.modules)) {
+    Hestia.modules = new Set(info.modules);
+    document.querySelectorAll('[data-module]').forEach(el => { el.hidden = !Hestia.modules.has(el.dataset.module); });
+    const capture = [...document.querySelectorAll('[data-capture], a[href="/identify"]')];
+    document.querySelectorAll('[data-group="capture"]').forEach(el => { el.hidden = capture.every(a => a.hidden); });
+  }
   // Which model server the brain runs on; chat shows the thinking button only for Ollama.
-  if (info && info.backend) {
+  if (ok && info && info.backend) {
     Hestia.backend = info.backend;
     document.dispatchEvent(new CustomEvent('hestia:backend', { detail: info.backend }));
   }

@@ -14,6 +14,7 @@ from contextvars import ContextVar
 import briefing_store
 import capabilities
 import goals_store
+import modules
 import records_store
 import tools
 
@@ -34,12 +35,15 @@ def context_plan(user_text: str) -> dict:
     """
     selected = tools.skill.matches(user_text)
     matched = selected[0] if selected else None
-    garden_focus = records_store.garden_lookup(user_text)
-    garden_topic = bool(garden_focus) or any(s["name"] == "garden_bed" for s in selected)
+    # Garden records and soil readings reach the prompt only on a box with the garden module on,
+    # and the light catalog only with home on (modules.py).
+    garden_on = modules.module_on("garden")
+    garden_focus = records_store.garden_lookup(user_text) if garden_on else ""
+    garden_topic = garden_on and (bool(garden_focus) or any(s["name"] == "garden_bed" for s in selected))
     text = user_text.lower()
     return {"matched": matched, "selected": selected, "query": user_text, "garden_focus": garden_focus, "garden_topic": garden_topic,
-            "lights": any(s["name"] == "home_control" for s in selected)
-            or any(re.search(rf"\b{re.escape(term)}\b", text) for term in _LIGHT_CONTEXT),
+            "lights": modules.tool_on("home") and (any(s["name"] == "home_control" for s in selected)
+            or any(re.search(rf"\b{re.escape(term)}\b", text) for term in _LIGHT_CONTEXT)),
             # The garden skill's procedure relies on live readings, including broad bed questions.
             # Keep that behavior, but do not load soil for unrelated turns.
             "soil": garden_topic}
