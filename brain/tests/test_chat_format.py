@@ -68,3 +68,9 @@ def test_lfm3_renders_a_turn_with_a_call_and_its_result():
     assert prompt.endswith("<|im_start|>assistant\n<think></think>")
     parsed = chat_format.parse(call("records", action="harvest", qty="6"), TOOLS)
     assert parsed["tool_calls"] == messages[2]["tool_calls"]
+
+
+def test_a_lone_thinking_close_drops_the_reasoning_before_it():
+    """The template opened the block in the prompt, so only </think> came back (Jon's box)."""
+    out = chat_format.parse("Hard freeze watch today, low 31.</think>Hard freeze watch today: low 31F.", [])
+    assert out["content"] == "Hard freeze watch today: low 31F."
