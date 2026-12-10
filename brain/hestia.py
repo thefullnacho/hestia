@@ -614,7 +614,8 @@ async def _agent_loop(messages: list[dict], *, asked: list[dict] | None = None,
     dup_nudges = 0
     total_calls = 0
     recovery_used = False
-    required_writes = routing.required_writes(user_text)
+    # A write this box can't serve (lights with no Home Assistant) is not demanded of the model.
+    required_writes = routing.required_writes(user_text) - capabilities.unavailable_tools()
     asked_writes = routing.asked_writes(user_text)   # the person's words only, never a page's
     _log(f"start tools={[s['function']['name'] for s in schemas]}")
 
@@ -1058,7 +1059,8 @@ async def today():
 
 @app.get("/health")
 async def health():
-    common = {"tools": [s["function"]["name"] for s in tools.SCHEMAS],
+    off = capabilities.unavailable_tools()
+    common = {"tools": [s["function"]["name"] for s in tools.SCHEMAS if s["function"]["name"] not in off],
               "memory_records": len(list(memory_store.MEMORY_DIR.glob("*.md"))) if memory_store.MEMORY_DIR.exists() else 0}
     if backend.BACKEND == "phone":
         # The brain is up with no phone attached: facts, reminders and the stores still answer,

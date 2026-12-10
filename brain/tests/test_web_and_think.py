@@ -145,6 +145,17 @@ def test_pasted_links_are_capped_trimmed_and_skip_login_walls():
     assert guards.pasted_links(text) == ["https://a.org/x", "https://b.org/y"]
 
 
+@pytest.mark.parametrize("text,links", [
+    ("Give me an analysis on github.com/thefullnacho", ["https://github.com/thefullnacho"]),
+    ("read www.bbc.co.uk/news.", ["https://www.bbc.co.uk/news"]),
+    ("see hestia.py, e.g. the loop", []),
+    ("mail me at a@b.com", []),
+    ("version 1.5.2", []),
+])
+def test_a_bare_domain_counts_as_a_pasted_link(text, links):
+    assert guards.pasted_links(text) == links
+
+
 def _serve(monkeypatch, routes):
     def handler(request):
         status, headers, body = routes[str(request.url)]

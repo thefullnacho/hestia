@@ -104,7 +104,10 @@ def parse(text: str, tools: list[dict]) -> dict:
         args = {key: _typed(value, props.get(key, {})) for key, value in _PARAM.findall(body)}
         calls.append({"function": {"name": name, "arguments": args}})
     content = _CALL.sub("", text)
-    content = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
+    content = re.sub(r"<think>.*?</think>", "", content, flags=re.S)
+    # The template can open the thinking block in the prompt, so only its close comes back:
+    # "reasoning...</think>answer". Keep what follows the last close (Jon's box, 2026-12-08).
+    content = content.rsplit("</think>", 1)[-1].strip()
     out = {"role": "assistant", "content": content}
     if calls:
         out["tool_calls"] = calls

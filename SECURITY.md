@@ -44,7 +44,8 @@ the tailnet are refused, checked before any connection opens), redirects followe
 time with every hop held to that rule (at most five), a plain GET with no cookies, login or
 identifiers (the user agent names the software and its repository, the same for every
 household), text pulled out by code and capped. Only links the person sent, at most two per
-message; Facebook and Instagram answer with a login page, so those keep a fixed reply and are
+message (a bare domain such as `example.org/page` counts, held to common top-level domains, and is
+read over https); Facebook and Instagram answer with a login page, so those keep a fixed reply and are
 never fetched. Which tools the turn gets is decided by what the person typed, never by the page,
 and a message that is only a link gets no tools at all, so a page can't talk the model into
 acting. The answer cites the page (code appends it when the reply names none). Nothing is kept:

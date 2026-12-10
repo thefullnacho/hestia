@@ -66,3 +66,14 @@ def inbox(tmp_path, monkeypatch):
     path = tmp_path / "inbox"
     monkeypatch.setattr(note_taker, "INBOX_DIR", path)
     return note_taker
+
+
+@pytest.fixture(autouse=True)
+def _every_tool_offered(monkeypatch):
+    """The suite tests the operator's fully configured box unless a test says otherwise: the
+    shell running it has no HA_TOKEN or SEARXNG_URL, and without this every routing test would
+    see a pilot box with home, search and media hidden. test_capabilities checks the real rule
+    through `capabilities._unavailable_tools`."""
+    import capabilities
+    monkeypatch.setattr(capabilities, "_unavailable_tools", capabilities.unavailable_tools, raising=False)
+    monkeypatch.setattr(capabilities, "unavailable_tools", lambda: set())
