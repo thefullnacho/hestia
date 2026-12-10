@@ -37,14 +37,14 @@
     <nav id="menu" aria-label="Hestia" hidden>
       <a class="menu-item" href="#chat" data-view="chat"><span data-icon="chat"></span><span>Chat</span></a>
       <a class="menu-item" href="#today" data-view="today"><span data-icon="today"></span><span>Today</span><span class="hint">instant</span></a>
-      <a class="menu-item" href="#calendar" data-view="calendar"><span data-icon="calendar"></span><span>Calendar</span></a>
-      <a class="menu-item" href="#goals" data-view="goals"><span data-icon="goals"></span><span>Goals</span></a>
+      <a class="menu-item" data-module="calendar" href="#calendar" data-view="calendar"><span data-icon="calendar"></span><span>Calendar</span></a>
+      <a class="menu-item" data-module="goals" href="#goals" data-view="goals"><span data-icon="goals"></span><span>Goals</span></a>
       <a class="menu-item" href="#status" data-view="status"><span data-icon="status"></span><span>Status</span></a>
-      <a class="menu-item" href="#library" data-view="library"><span data-icon="library"></span><span>Library</span></a>
-      <div class="menu-divider"></div>
-      <div class="menu-hdr"><span>Capture</span></div>
-      <a class="menu-item" href="/queue" data-capture="queue"><span data-icon="list"></span><span>Chore and garden queue</span></a>
-      <a class="menu-item" href="/identify"><span data-icon="camera"></span><span>Identify a plant</span></a>
+      <a class="menu-item" data-module="library" href="#library" data-view="library"><span data-icon="library"></span><span>Library</span></a>
+      <div class="menu-divider" data-group="capture"></div>
+      <div class="menu-hdr" data-group="capture"><span>Capture</span></div>
+      <a class="menu-item" data-module="chores" href="/queue" data-capture="queue"><span data-icon="list"></span><span>Chore and garden queue</span></a>
+      <a class="menu-item" data-module="identify" href="/identify"><span data-icon="camera"></span><span>Identify a plant</span></a>
       <div class="menu-divider"></div>
       <div class="menu-hdr">
         <span>Conversations</span>

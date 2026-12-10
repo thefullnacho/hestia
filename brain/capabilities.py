@@ -11,6 +11,8 @@ from __future__ import annotations
 import os
 import re
 
+import modules
+
 _ASK = re.compile(
     r"^(?:hey |hi |ok |so |and )?(?:hestia[, ]+)?"
     r"(?:what (?:can|could) (?:you|hestia) (?:do|help (?:me )?with)|"
@@ -50,8 +52,15 @@ def unavailable_tools() -> set[str]:
     """Tools this box cannot serve, so the model is never offered them. A pilot box offered
     `search` with no SearXNG behind it, and its small model called it badly and showed the
     person the raw error (Jon's box, 2026-12-08); a call that could only fail is a tool the
-    model should not see. Same checks as answer(), so the two never disagree."""
-    off = set()
+    model should not see. Same checks as answer(), so the two never disagree. A tool whose
+    module this box has not turned on (modules.py) is off the same way."""
+    return _off()
+
+
+def _off() -> set[str]:
+    """unavailable_tools() itself, under a name the tests leave alone (conftest stands in for
+    unavailable_tools so the suite sees a fully configured box; answer() must stay real)."""
+    off = modules.off_tools()
     if not _has_home_assistant():
         off |= {"home", "shopping"}
     if not _has_media():
@@ -64,25 +73,32 @@ def unavailable_tools() -> set[str]:
 
 
 def answer() -> str:
-    lines = [
-        "Remind you of things, and send the reminder to your phone",
-        "Keep the household calendar: who has what, repeats, one-off changes, and alerts on each phone",
-        "Keep the house's records: harvests, animals, maintenance and service, wildlife",
-        "Track what you have on hand and where it was last put",
-        "Answer how-to questions from your library, and show the passage it came from",
-        "Save and find recipes",
-        "Plan household goals and keep track of the steps",
-        "Remember facts about your home, once you approve them on Today",
-        "Write up house guides and notes on things you own",
-    ]
-    if _has_location():
+    on = modules.enabled()
+    lines = ["Remind you of things, and send the reminder to your phone"]
+    if "calendar" in on:
+        lines.append("Keep the household calendar: who has what, repeats, one-off changes, and alerts on each phone")
+    if "records" in on:
+        lines.append("Keep the house's records: harvests, animals, maintenance and service, wildlife")
+    if "inventory" in on:
+        lines.append("Track what you have on hand and where it was last put")
+    if "library" in on:
+        lines.append("Answer how-to questions from your library, and show the passage it came from")
+    if "recipes" in on:
+        lines.append("Save and find recipes")
+    if "goals" in on:
+        lines.append("Plan household goals and keep track of the steps")
+    lines.append("Remember facts about your home, once you approve them on Today")
+    if "library" in on:
+        lines.append("Write up house guides and notes on things you own")
+    off = _off()
+    if "weather" not in off:
         lines.append("Check the weather, rain and frost for your place")
-    if _has_home_assistant():
+    if "home" not in off:
         lines += ["Turn lights and devices on and off",
                   "Keep the shopping list"]
-    if _has_media():
+    if "media" not in off:
         lines.append("Find and request movies, shows and music")
-    if _has_search():
+    if "search" not in off:
         lines.append("Search the web for you")
     return ("Here's what I can do in this house:\n"
             + "\n".join(f"- {line}" for line in lines)

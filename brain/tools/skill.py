@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 import config
+import modules
 
 SKILLS_DIR = config.SKILLS_DIR
 _INJECT_REFS = ("knowledge.md", "decide.md")
@@ -67,7 +68,8 @@ def _score(text: str, triggers: list[str]) -> int:
 
 def matches(user_text: str, limit: int = 3) -> list[dict]:
     """Rank matching procedures; keep a bounded union for mixed requests."""
-    scored = [(s, _score(user_text, s['triggers'])) for s in _skills()]
+    # A pack whose module this box has not turned on (modules.py) never matches.
+    scored = [(s, _score(user_text, s['triggers'])) for s in _skills() if modules.skill_on(s['name'])]
     return [s for s, score in sorted(scored, key=lambda pair: -pair[1]) if score > 0][:limit]
 
 

@@ -57,6 +57,15 @@ add a phone later, run setup again with just `--tailnet` and the new `--phone`; 
 first run are kept. Setup owns `~/.config/systemd/user/hestia-brain.service.d/pilot.conf`; put
 anything set by hand (Home Assistant's `HA_URL` and `HA_TOKEN`) in a `local.conf` beside it.
 
+**What the household sees:** every box runs the core (chat, Today, reminders, the memory inbox,
+weather with a location, status). Everything else is a module the household turns on with
+`--modules`, comma separated, from the list in `brain/modules.py`: `calendar`, `home`, `chores`,
+`garden`, `animals`, `records`, `library`, `inventory`, `recipes`, `goals`, `media`, `search`,
+`identify`. A friend who only wants a calendar gets `--modules calendar`. A module that is off
+is not offered to the model, has no Today card or menu entry, and its API is not mounted. Until a
+run names a list every module is on, and a rerun without `--modules` keeps the last list. Change
+it by running setup again with a new `--modules`; the brain restarts with it.
+
 ## 3. Sharing the box
 
 For service during the pilot, the household shares **this one machine** (not their tailnet) with
