@@ -219,7 +219,8 @@ def test_an_event_number_picks_the_candidate(family):
 
 # ---------- undo and receipts ----------
 
-def test_undo_takes_back_the_last_change_and_a_named_one(family):
+def test_undo_takes_back_the_last_change_and_a_named_one(family, monkeypatch):
+    monkeypatch.setenv("HESTIA_PERSON", "matt")   # a window that names its person
     before = store.get(1)
     run(action="cancel", target="Matt's practice", on="Tuesday")
     out = run(action="undo")
@@ -228,25 +229,44 @@ def test_undo_takes_back_the_last_change_and_a_named_one(family):
     assert run(action="undo", change_id=999).startswith("Couldn't undo")
 
 
-def test_a_bare_undo_never_takes_back_a_change_made_elsewhere(family):
+def test_a_bare_undo_never_takes_back_a_change_made_elsewhere(family, monkeypatch):
+    monkeypatch.setenv("HESTIA_PERSON", "matt")
+    run(action="cancel", target="Matt's practice", on="Tuesday")
     eid = store.add("Dentist", D(2026, 12, 9, 10), D(2026, 12, 9, 11), who="app")["id"]
-    out = run(action="undo")       # the newest change is the app's; chat's own are the two adds
-    assert out.startswith("Undid change #") and "added Practice" in out and store.get(eid) is not None
-    run(action="undo")
-    out = run(action="undo")       # nothing of chat's own left to undo: it lists, and asks for a number
-    assert out.startswith("Which change?") and f"added Dentist (by app)" in out and store.get(eid) is not None
+    out = run(action="undo")       # the newest change is the app's; this window's own is the cancel
+    assert out.startswith("Undid change #") and "cancelled Practice" in out and store.get(eid) is not None
+    out = run(action="undo")       # nothing of this window's own left (the adds were the household's)
+    assert out.startswith("Which change?") and "added Dentist (by app)" in out and store.get(eid) is not None
+    assert len(store.events()) == 3
 
 
-def test_a_bare_undo_skips_ones_own_change_after_half_an_hour(family):
+def test_a_bare_undo_in_the_shared_household_chat_asks_for_the_number(family):
+    # Every phone and the kitchen mic are one "household" here, so the newest chat change may be
+    # someone else's: a bare undo lists the recent changes and takes back nothing.
+    out = run(action="undo")
+    assert out.startswith("Which change? Everyone in the house shares this chat") and "#2 added Practice" in out
+    assert len(store.events()) == 2
+    out = run(action="undo", change_id=2)
+    assert out.startswith("Undid change #2") and len(store.events()) == 1
+
+
+def test_a_receipt_names_its_number_for_the_undo(family):
+    out = run(action="cancel", target="Matt's practice", on="Tuesday")
+    assert "Change #3; say undo #3 to take it back." in out
+
+
+def test_a_bare_undo_skips_ones_own_change_after_half_an_hour(family, monkeypatch):
+    monkeypatch.setenv("HESTIA_PERSON", "matt")
+    run(action="cancel", target="Matt's practice", on="Tuesday")
     an_hour_ago = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat(timespec="seconds")
     with store._conn() as c:
         c.execute("UPDATE cal_history SET at=?", (an_hour_ago,))
-    assert run(action="undo").startswith("Which change?")
-    assert len(store.events()) == 2
+    assert run(action="undo").startswith("Which change? Nothing changed here")
+    assert store.get(1)["exceptions"]
 
 
 @pytest.mark.parametrize("text, status", [
-    ("Added to the calendar: Dentist, on Wed Dec 9. Change #3; say undo to take it back.", "succeeded"),
+    ("Added to the calendar: Dentist, on Wed Dec 9. Change #3; say undo #3 to take it back.", "succeeded"),
     ("Changed Practice on Tue Dec 8 to Tue Dec 8 at 4pm; the other dates stay. Change #4.", "succeeded"),
     ("Cancelled Practice on Fri Dec 11 at 4pm. Change #5.", "succeeded"),
     ("Undid change #5 (cancelled Practice). Change #6.", "succeeded"),

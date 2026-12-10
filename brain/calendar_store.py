@@ -214,6 +214,15 @@ def _rule(rule: str, start: dt.datetime):
     return rrulestr(rule, dtstart=start)
 
 
+def _fits(rule: str, start: dt.datetime, title: str) -> None:
+    """A series moved to a new day must still have that day as a date, or the moved date would
+    drop out. A rule tied to a set day of the month ('the first Monday', 'the 7th') refuses a day
+    move: only its time can change, or it takes a new repeat."""
+    if rule and next(iter(_rule(rule, start)), None) != start:
+        raise ValueError(f"{title} repeats on a set day, and {start:%a %b %-d} isn't one of its dates. "
+                         f"Change its time only, or give it a new repeat.")
+
+
 def with_until(rule: str, until: dt.datetime) -> str:
     """The rule ended at `until` (a naive wall time, inclusive). COUNT gives way to UNTIL."""
     parts = [(k, v) for k, v in _rule_parts(rule) if k.upper() not in ("UNTIL", "COUNT")]
@@ -253,6 +262,8 @@ def _reweekday(rule: str, old: dt.datetime, new: dt.datetime) -> str:
         return rule
     entries = [re.fullmatch(r"([+-]?\d*)([A-Z]{2})", e.strip().upper()) for e in byday.split(",")]
     if any(m is None or m.group(2) not in days for m in entries) or days[old.weekday()] not in {m.group(2) for m in entries}:
+        return rule
+    if any(m.group(1) for m in entries):   # 'the first Monday' moved a day is not 'the first Tuesday'
         return rule
     moved = ",".join(m.group(1) + days[(days.index(m.group(2)) + shift) % 7] for m in entries)
     return _rule_join([(k, moved if k.upper() == "BYDAY" else v) for k, v in parts])
@@ -710,6 +721,8 @@ def change_series(eid: int, who: str | None = None, *, start: dt.datetime | None
         if fields.get("rrule") is None and rule:
             fields["rrule"] = _shift_until(_reweekday(rule, old_start, start), start - old_start)
             rule = fields["rrule"]
+            if start.date() != old_start.date():
+                _fits(rule, start, ev["title"])
         if end <= start:
             raise ValueError("An event must end after it starts.")
     if (why := check_rule(rule, start or old_start)):
@@ -750,6 +763,8 @@ def change_from(eid: int, from_original: dt.datetime, who: str | None = None, *,
     rule = fields.get("rrule")
     if rule is None:
         rule = _reweekday(_count_left(ev["rrule"], first, from_original), from_original, new_start)
+        if new_start.date() != from_original.date():
+            _fits(rule, new_start, ev["title"])
     if (why := check_rule(rule, new_start)):
         raise ValueError(f"Unreadable repeat rule: {why}")
 

@@ -190,10 +190,17 @@ What differs from the plan above, and why:
   nearest the date being changed, within three days either way. A bare day with no clock
   ("Monday", "today") means today while today lasts.
 - **Undo** refuses when an event changed after the change being undone (undo the later one first),
-  so an undo never clobbers newer work. An import is undoable per event. A bare "undo" in chat
-  takes back only that window's own change from the last half hour; anything else (a change made
-  in the app, by an import, by someone else, or older) needs its change number, and the tool lists
-  the recent ones to pick from.
+  so an undo never clobbers newer work. An import is undoable per event. Every receipt names its
+  change number ("say undo #12"). A bare "undo" takes back only that window's own change from the
+  last half hour, and only where the window names its person (`HESTIA_PERSON`, as in a person's
+  Claude Desktop). The household chat is every phone and the kitchen mic as one "household", so
+  there a bare undo could take back someone else's change: it asks for the number instead.
+  Anything else (a change made in the app, by an import, by someone else, or older) needs its
+  number too, and the tool lists the recent ones to pick from.
+- **A set day of the month** ("the first Monday", "the 7th") refuses a move to another day for the
+  whole series or from a date on, because "the first Monday" moved a day is not "the first
+  Tuesday", and a date in between would drop out. A time change is fine; a new day needs a new
+  repeat. A weekly rule shifts its weekdays with the move as before.
 - **All-day and timed.** Changing a whole series, or from a date on, can switch an event between
   all-day and a clock time; a moved date keeps its day and takes the new kind, and a default alert
   swaps for the other kind's default. One date alone cannot switch.
