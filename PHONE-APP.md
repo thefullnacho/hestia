@@ -279,7 +279,8 @@ cites the document's title and page.
 **Where it lives in the app:** a native Library screen, opened from the app's settings or by the
 page sending `documents` over the bridge (the page's menu item is the page's to add). The
 screen lists what phones filed (swipe to remove) and the operator's shelf, and has Scan pages and
-Add a PDF from Files. After reading, the person checks the title and sees the page count, how
+Add a PDF from Files. Offered only when the box's `/health` lists the `library` module (see
+phone/README.md, "What the box has on"). After reading, the person checks the title and sees the page count, how
 many pages had no text, and the start of the text before anything is sent.
 
 ## Receipts
@@ -309,7 +310,8 @@ POST /v1/phone/receipts                   Authorization: Bearer <device token>
 - After a 200, show how many items were read and open the Today page, where they wait.
 
 **Where it lives in the app:** Scan a receipt and Read a receipt photo in the app's settings, or
-the page sending `receipt` over the bridge (the camera, or Photos where there is no camera). A
+the page sending `receipt` over the bridge (the camera, or Photos where there is no camera),
+offered only when the box's `/health` lists the `inventory` module. A
 photo is for a receipt photographed at the till; either way only the lines leave the phone.
 Vision often returns an item's name and its price as two pieces with the gap between them, so
 the app joins pieces on the same printed row, left to right, before sending: one string per
@@ -368,7 +370,7 @@ speech. The app should answer any page message whose `v` it does not speak with 
 
 | `type` | Fields | Meaning |
 |---|---|---|
-| `hello` | `speech` boolean, `documents` boolean (optional), `receipts` boolean (optional), `app` string (optional) | The reply to the page's `hello`. `speech` is whether on-device recognition is available on this phone for its language; when false the mic says so and sends nothing. `documents` true means the page may offer "Add a document" and send `documents`; `receipts` true, "Scan a receipt" and `receipt`; both absent on older apps. `app` is the app's version, for problem reports. |
+| `hello` | `speech` boolean, `documents` boolean (optional), `receipts` boolean (optional), `app` string (optional) | The reply to the page's `hello`. `speech` is whether on-device recognition is available on this phone for its language; when false the mic says so and sends nothing. `documents` true means the page may offer "Add a document" and send `documents`; `receipts` true, "Scan a receipt" and `receipt`; both absent on older apps. Each is false when the box's `/health` module list leaves out its module (`library`, `inventory`) or an upload to it answered 404; the app ignores `documents` or `receipt` then. `app` is the app's version, for problem reports. |
 | `transcript` | `text` string, `final` boolean | Recognized words. Partials (`final: false`) show in the Listening note; send the whole text so far each time, not a delta. Exactly one `final: true` ends each `listen`, whether the person tapped stop or recognition ended on its own, and the page sends it as a voice turn (the reply is spoken back). |
 | `listen_error` | `code` string, `message` string (optional) | Ends the `listen` instead of a final `transcript`. `code` is `unavailable` (no on-device recognition: the mic stays off for this page load, chat still works), `denied` (mic or speech permission refused: the page points to Settings) or `failed` (anything else; `message` is shown to the person). |
 | `speak_started` | `id` string | The voice began speaking that `id`. Informational; the page shows Stop as soon as it asks. |

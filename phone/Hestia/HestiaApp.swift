@@ -150,13 +150,18 @@ struct SettingsView: View {
                     .autocorrectionDisabled()
                 Button("Save and connect") { link.save() }
             }
-            if link.configured {
+            // Each only when the box has its module on (Link.has): a box without it answers 404
+            let docs = link.has(Link.Module.documents), receipts = link.has(Link.Module.receipts)
+            if link.configured && (docs || receipts) {
                 Section {
-                    NavigationLink("Documents in the library") { DocumentsView(documents: documents) }
-                    Button("Scan a receipt") { scanReceipt(false) }
-                    Button("Read a receipt photo") { scanReceipt(true) }
+                    if docs { NavigationLink("Documents in the library") { DocumentsView(documents: documents) } }
+                    if receipts {
+                        Button("Scan a receipt") { scanReceipt(false) }
+                        Button("Read a receipt photo") { scanReceipt(true) }
+                    }
                 } footer: {
-                    Text("Read on this phone; only the text goes to the box. Its items wait on the Today page to be kept.")
+                    Text(receipts ? "Read on this phone; only the text goes to the box. A receipt's items wait on the Today page to be kept."
+                                  : "Read on this phone; only the text goes to the box.")
                 }
             }
             Section("Status") {

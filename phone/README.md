@@ -189,6 +189,23 @@ connected and finished the queued work.
 A page the box answers with an error status (tailscale serve gives `502` and an empty body when
 the brain behind it is down) shows as "Can't reach the box" with Retry, not as a blank page.
 
+## What the box has on
+
+A box runs the core plus the modules it was set up with (`brain/modules.py`,
+`setup.sh --modules`); a module that is off answers 404 on its routes. On every connect the app
+reads `GET /health`, whose `modules` lists what is on, and offers a feature only when its module
+is listed: Documents in the library needs `library`, Scan a receipt and Read a receipt photo need
+`inventory`. The same answer goes to the page as the hello's `documents` and `receipts`, and a
+bridge `documents` or `receipt` for a module that is off is ignored. An older box sends no list,
+and then everything is offered. An upload that comes back 404 anyway hides its feature too and
+says why, with no Try again; the next `/health` list replaces that, and saving another box
+forgets both.
+
+Checked in the simulator: a brain with `HESTIA_MODULES=calendar` showed no scan section in
+settings, one with every module on showed all three, and a stub of an older box (no list, 404
+on uploads) showed all three until the Library screen's 404 hid documents and a receipt photo's
+404 hid the receipt buttons.
+
 ## Documents into the library
 
 The Library screen (settings, or the page sending `documents`) scans pages with VisionKit's

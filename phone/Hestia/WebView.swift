@@ -60,9 +60,11 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKNaviga
         case "speak_stop":
             speech.stopSpeaking()
         case "documents":
-            wantsDocuments = true                // scan or import into the library, natively
+            // scan or import into the library, natively; ignored when the box has no library
+            if link.has(Link.Module.documents) { wantsDocuments = true }
         case "receipt":
-            receipts?.start()                    // the camera, then the lines to the box
+            // the camera, then the lines to the box; ignored when the box keeps no inventory
+            if link.has(Link.Module.receipts) { receipts?.start() }
         case "sync_notifications":
             Task { await notifier.sync(reason: "the page asked") }
         default:
@@ -75,7 +77,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKNaviga
     private func sendHello() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        send(["type": "hello", "speech": speech.available, "documents": true, "receipts": true, "app": "\(version) (\(build))"])
+        send(["type": "hello", "speech": speech.available, "documents": link.has(Link.Module.documents), "receipts": link.has(Link.Module.receipts), "app": "\(version) (\(build))"])
     }
 
     func send(_ msg: [String: Any]) {

@@ -158,6 +158,10 @@ final class Documents: ObservableObject {
             let said = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
             switch status {
             case 401: throw LinkError.rejected
+            case 404:
+                // this box has the library module off (or predates it): stop offering it
+                link.markOff(Link.Module.documents)
+                throw LinkError.box("This box doesn't keep a library, so documents can't be filed here.")
             case 413: throw LinkError.box(said ?? "That document is too long to file in one go.")
             default: throw LinkError.box(said ?? "The box answered \(status).")
             }
@@ -215,32 +219,36 @@ struct DocumentsView: View {
     }
 
     var body: some View {
+        // A box without the library module (a 404) gets only the reason, nothing to tap
+        let on = documents.link.has(Link.Module.documents)
         List {
-            Section {
-                Button { scanning = true } label: { Label("Scan pages", systemImage: "doc.viewfinder") }
-                    .disabled(!VNDocumentCameraViewController.isSupported || reading != nil)
-                Button { importing = true } label: { Label("Add a PDF from Files", systemImage: "doc.badge.plus") }
-                    .disabled(reading != nil)
-                if let reading {
-                    HStack { ProgressView(); Text(reading).foregroundStyle(.secondary) }
+            if on {
+                Section {
+                    Button { scanning = true } label: { Label("Scan pages", systemImage: "doc.viewfinder") }
+                        .disabled(!VNDocumentCameraViewController.isSupported || reading != nil)
+                    Button { importing = true } label: { Label("Add a PDF from Files", systemImage: "doc.badge.plus") }
+                        .disabled(reading != nil)
+                    if let reading {
+                        HStack { ProgressView(); Text(reading).foregroundStyle(.secondary) }
+                    }
+                    if let readError { Text(readError).foregroundStyle(.red) }
+                } footer: {
+                    Text("Pages are read on this phone. Only their text goes to the box, never the pictures.")
                 }
-                if let readError { Text(readError).foregroundStyle(.red) }
-            } footer: {
-                Text("Pages are read on this phone. Only their text goes to the box, never the pictures.")
-            }
-            Section("Filed from phones") {
-                if documents.scanned.isEmpty { Text("None yet").foregroundStyle(.secondary) }
-                ForEach(documents.scanned, id: \.listID) { doc in
-                    row(doc)
+                Section("Filed from phones") {
+                    if documents.scanned.isEmpty { Text("None yet").foregroundStyle(.secondary) }
+                    ForEach(documents.scanned, id: \.listID) { doc in
+                        row(doc)
+                    }
+                    .onDelete { offsets in
+                        let ids = offsets.compactMap { documents.scanned[$0].id }
+                        Task { for id in ids { await documents.remove(id) } }
+                    }
                 }
-                .onDelete { offsets in
-                    let ids = offsets.compactMap { documents.scanned[$0].id }
-                    Task { for id in ids { await documents.remove(id) } }
-                }
-            }
-            if !documents.shelf.isEmpty {
-                Section("The shelf") {
-                    ForEach(documents.shelf, id: \.listID) { row($0) }
+                if !documents.shelf.isEmpty {
+                    Section("The shelf") {
+                        ForEach(documents.shelf, id: \.listID) { row($0) }
+                    }
                 }
             }
             if let e = documents.listError {

@@ -182,6 +182,12 @@ final class Receipts: ObservableObject {
                 let said = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
                 switch status {
                 case 401: throw LinkError.rejected
+                case 404:
+                    // this box has the inventory module off (or predates receipts): stop offering
+                    // the scan, and nothing to try again
+                    self.pending = nil
+                    link.markOff(Link.Module.receipts)
+                    throw LinkError.box("This box doesn't keep an inventory, so receipts can't be filed here.")
                 case 413: throw LinkError.box(said ?? "That receipt is too long to send.")
                 default: throw LinkError.box(said ?? "The box answered \(status).")
                 }
