@@ -461,7 +461,7 @@ def _add(title, when, repeat, people_names, notes, location, duration_minutes, n
     msg = f"Added to the calendar: {title}, {words}"
     if keys:
         msg += f", for {_who(keys)}"
-    msg += f". Change #{res['change']}; say undo to take it back."
+    msg += f". Change #{res['change']}; say undo #{res['change']} to take it back."
     others = [e for e in events(*_day(start.date())) if e["event_id"] != res["id"]]
     if others:
         msg += " Also that day: " + "; ".join(_line(e) for e in others) + "."
@@ -520,7 +520,7 @@ def _change(target, event_id, on, scope, when, title, repeat, people_names, note
                         "people or repeat, change it from this date on, or every time.")
             res = store.move_occurrence(ev["id"], orig, _ev_zone(ev, new_start), _ev_zone(ev, new_end))
             return (f"Changed {ev['title']} on {label} to {_when_words(new_start, occ['all_day'])}; the other "
-                    f"dates stay. Change #{res['change']}; say undo to take it back.")
+                    f"dates stay. Change #{res['change']}; say undo #{res['change']} to take it back.")
         start_arg = end_arg = None
         if scope == "this_and_later":
             if new_start is not None:
@@ -541,7 +541,7 @@ def _change(target, event_id, on, scope, when, title, repeat, people_names, note
     desc = _repeat_words(now_ev) if now_ev["rrule"] else _when_words(store.wall(now_ev["start"]), now_ev["all_day"])
     who = f", for {_who(now_ev['people'])}" if now_ev["people"] else ""
     return (f"Changed {ev['title']} {what}: now {now_ev['title']}, {desc}{who}. "
-            f"Change #{res['change']}; say undo to take it back.")
+            f"Change #{res['change']}; say undo #{res['change']} to take it back.")
 
 
 def _when_words(d: dt.datetime, all_day: bool) -> str:
@@ -556,7 +556,7 @@ def _cancel(target, event_id, on, scope, now):
     try:
         if scope == "series" or (not ev["rrule"] and occ is None):
             res = store.end_series(ev["id"], store.wall(ev["start"]))
-            return f"Cancelled {ev['title']}, every time. Change #{res['change']}; say undo to take it back."
+            return f"Cancelled {ev['title']}, every time. Change #{res['change']}; say undo #{res['change']} to take it back."
         if occ is None:
             return f"{ev['title']} has nothing coming up to cancel."
         orig = store.wall(occ["original_start"])
@@ -564,13 +564,13 @@ def _cancel(target, event_id, on, scope, now):
         if scope == "this_and_later":
             res = store.end_series(ev["id"], orig)
             return (f"Cancelled {ev['title']} from {label} on; the earlier dates stay. "
-                    f"Change #{res['change']}; say undo to take it back.")
+                    f"Change #{res['change']}; say undo #{res['change']} to take it back.")
         res = store.cancel_occurrence(ev["id"], orig)
     except (ValueError, LookupError) as e:
         return f"Error: {e}"
     rest = " The other dates stay." if ev["rrule"] else ""
     return (f"Cancelled {ev['title']} on {_when_words(occ['start'], occ['all_day'])}.{rest} "
-            f"Change #{res['change']}; say undo to take it back.")
+            f"Change #{res['change']}; say undo #{res['change']} to take it back.")
 
 
 def _schedules(when, now):
@@ -607,12 +607,18 @@ def _undo(change_id):
     if change_id is None:
         # A bare "undo" takes back only this window's own change from the last half hour, never
         # one made in the app, by an import or by someone else; anything older needs its number.
-        last = store.last_change(store._who(None), since=dt.datetime.now() - UNDO_WINDOW)
+        # Only a window that names its person (HESTIA_PERSON) knows whose change is whose: the
+        # household chat is every phone and the kitchen mic as one "household", so there a bare
+        # undo could take back another person's change, and it asks for the number instead.
+        me = config.person()
+        last = store.last_change(me, since=dt.datetime.now() - UNDO_WINDOW) if me else None
         if last is None:
             recent = [r for r in store.history(5) if not r.get("undone_at") and r["action"] != "undo"]
             if not recent:
                 return "Couldn't undo: there is no calendar change to undo."
-            return ("Which change? Nothing changed here in the last half hour. Recent changes: " + "; ".join(
+            lead = ("Which change? Nothing changed here in the last half hour." if me else
+                    "Which change? Everyone in the house shares this chat, so tell me the number.")
+            return (lead + " Recent changes: " + "; ".join(
                 f"#{r['id']} {r['summary']} (by {r['who']})" for r in recent) + ". Say undo with the number.")
         change_id = last["id"]
     try:

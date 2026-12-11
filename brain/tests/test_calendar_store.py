@@ -253,9 +253,24 @@ def test_moving_a_two_weekday_series_shifts_both_days_and_a_cancelled_date_stays
     assert starts(D(2026, 12, 7), D(2026, 12, 18)) == [D(2026, 12, 8, 17), D(2026, 12, 15, 17), D(2026, 12, 17, 17)]
 
 
-def test_a_monthly_nth_weekday_rule_keeps_its_number_when_it_moves():
-    assert cal._reweekday("FREQ=MONTHLY;BYDAY=2TU", D(2026, 12, 8), D(2026, 12, 9)) == "FREQ=MONTHLY;BYDAY=2WE"
+def test_a_numbered_weekday_rule_is_not_reworded_when_it_moves():
+    # 'The second Tuesday' moved a day is not 'the second Wednesday' (Dec 8 2026 is the second
+    # Tuesday, Dec 9 the second Wednesday, but in Feb 2027 they are a week apart).
+    assert cal._reweekday("FREQ=MONTHLY;BYDAY=2TU", D(2026, 12, 8), D(2026, 12, 9)) == "FREQ=MONTHLY;BYDAY=2TU"
     assert cal._reweekday("FREQ=WEEKLY;BYDAY=TU", D(2026, 12, 8), D(2026, 12, 15)) == "FREQ=WEEKLY;BYDAY=TU"
+
+
+@pytest.mark.parametrize("rule", ["FREQ=MONTHLY;BYDAY=1MO", "FREQ=MONTHLY;BYMONTHDAY=7"])
+def test_a_set_day_of_the_month_refuses_a_day_move_and_keeps_every_date(rule):
+    eid = cal.add("Club", D(2026, 12, 7, 19), D(2026, 12, 7, 20), rrule=rule)["id"]
+    before = state(eid)
+    with pytest.raises(ValueError, match="repeats on a set day"):
+        cal.change_series(eid, start=D(2026, 12, 8, 19))
+    with pytest.raises(ValueError, match="repeats on a set day"):
+        cal.change_from(eid, D(2027, 1, 4, 19) if "1MO" in rule else D(2027, 1, 7, 19), start=D(2027, 1, 5, 19))
+    assert state(eid) == before
+    cal.change_series(eid, start=D(2026, 12, 7, 18))      # its time can still change
+    assert starts(D(2026, 12, 1), D(2026, 12, 31)) == [D(2026, 12, 7, 18)]
 
 
 def test_an_all_day_event_given_a_time_becomes_timed_and_back():
