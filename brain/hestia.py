@@ -618,6 +618,7 @@ async def _agent_loop(messages: list[dict], *, asked: list[dict] | None = None,
     asked_writes = routing.asked_writes(user_text)   # the person's words only, never a page's
     _log(f"start tools={[s['function']['name'] for s in schemas]}")
 
+    failed_time = None
     for step in range(1, MAX_STEPS + 1):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -789,7 +790,18 @@ async def _agent_loop(messages: list[dict], *, asked: list[dict] | None = None,
             fact = receipt(name, args, result, outcome,
                            operation_store.digest([trace.request_id, name, args]) if trace else '')
             if trace and mutation(name, args):
-                _act(trace, name, fact, _kind(args))
+                kind = _kind(args)
+                if name == 'reminder' and kind == 'create':
+                    # Only a later model step can be a correction. Keep independent
+                    # batch failures, unnamed timers and uncertain writes visible.
+                    label = (args.get('text') or '').strip().casefold()
+                    if (label and fact.status == 'succeeded' and failed_time
+                            and failed_time == (step - 1, label, trace.actions[-1])):
+                        trace.actions.pop()
+                        trace.receipts.pop()
+                    if label and fact.status == 'failed' and fact.error_code == 'invalid_target_or_time':
+                        failed_time = (step, label, fact)
+                _act(trace, name, fact, kind)
             seen[sig] = fact.message()
             last_result = str(result)
             convo.append({"role": "tool", "tool_name": name, "content": context_budget.evidence("tool result " + name, fact.message(), TOOL_RESULT_BYTES)})

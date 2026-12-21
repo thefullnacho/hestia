@@ -33,6 +33,13 @@ NOW = dt.datetime(2026, 6, 28, 12, 0)
     ("noon",                    dt.datetime(2026, 6, 29, 12, 0)),  # == now -> tomorrow
     # Relative days + fuzzy dayparts.
     ("tomorrow at 7",           dt.datetime(2026, 6, 29, 7, 0)),
+    ("tomorrow morning at 9:00 am", dt.datetime(2026, 6, 29, 9, 0)),
+    ("tomorrow morning at 8:30", dt.datetime(2026, 6, 29, 8, 30)),
+    ("tomorrow morning, 7:15 a.m.", dt.datetime(2026, 6, 29, 7, 15)),
+    ("Monday afternoon at 2:15", dt.datetime(2026, 6, 29, 14, 15)),
+    ("this evening at 7", dt.datetime(2026, 6, 28, 19, 0)),
+    ("June 30 morning at 10 AM", dt.datetime(2026, 6, 30, 10, 0)),
+    ("tomorrow evening at 18:30", dt.datetime(2026, 6, 29, 18, 30)),
     ("tomorrow morning",        dt.datetime(2026, 6, 29, 9, 0)),
     ("tonight",                 dt.datetime(2026, 6, 28, 21, 0)),
     # "tonight at <bare hour>" means evening: bare 4-11 after 'tonight' reads as PM.
@@ -68,6 +75,12 @@ def test_parse_when_resolves(phrase, expected):
     "",            # empty
     "now",         # not a clock/date the tool resolves
     "Feb 30 at 9am",  # impossible calendar date
+    "tomorrow morning at 9:65",
+    "tomorrow morning at 9 pm",
+    "tomorrow afternoon at 3 am",
+    "tomorrow morning at 20:00",
+    "tomorrow morning at 14 am",
+    "tomorrow morning at",
     "someday",     # gibberish
     "at 99:00",    # out-of-range time
 ])
@@ -146,3 +159,12 @@ def test_person_only_takes_a_short_plain_name(monkeypatch):
     for raw, want in (("Dawn", "dawn"), (" dawn ", "dawn"), ("", None), ("../x", None), ("a" * 40, None)):
         monkeypatch.setenv("HESTIA_PERSON", raw)
         assert config.person() == want, raw
+
+
+def test_daypart_with_clock_saves_one_reminder(db, monkeypatch):
+    parse = reminder._parse_when
+    monkeypatch.setattr(reminder, "_parse_when", lambda phrase: parse(phrase, NOW))
+    monkeypatch.setattr(reminders_store, "_wake_phones", lambda person: None)
+    out = reminder.execute("create", text="Water plants", when="tomorrow morning at 9:00 am")
+    assert out.startswith("Reminder #")
+    assert [row["due_at"] for row in reminders_store.pending()] == ["2026-06-29T09:00:00"]

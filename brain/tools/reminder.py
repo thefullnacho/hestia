@@ -117,16 +117,26 @@ def _clock(s: str) -> tuple[int, int] | None:
         return None
     if s in _DAYPART:
         return _DAYPART[s], 0
-    mt = _TIME_RE.match(s)
+    # A daypart can qualify an explicit clock. Preserve the minutes and infer
+    # PM for a bare afternoon/evening hour. Reject contradictory qualifiers.
+    part = re.fullmatch(r"(morning|afternoon|evening|night)(?:,\s*|\s+)(?:at\s+)?(.+)", s)
+    mt = _TIME_RE.match(part[2] if part else s)
     if not mt:
         return None
     hour, minute = int(mt.group(1)), int(mt.group(2) or 0)
     ampm = (mt.group(3) or "").replace(".", "")
+    if part:
+        if ampm and not 1 <= hour <= 12:
+            return None
+        if not ampm and part[1] != "morning" and 1 <= hour < 12:
+            hour += 12
     if ampm == "pm" and hour < 12:
         hour += 12
     if ampm == "am" and hour == 12:
         hour = 0
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    if part and ((part[1] == "morning") != (hour < 12)):
         return None
     return hour, minute
 

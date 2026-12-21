@@ -270,3 +270,28 @@ def test_call_markup_is_never_shown_to_a_person(monkeypatch, tmp_path):
     answer = asyncio.run(hestia.run_agent([{'role': 'user', 'content': 'what do you think about milk'}]))
     assert calls == []
     assert '<tool_call' not in answer
+
+
+@pytest.mark.parametrize('second, same_batch, show_failure', [
+    ('Water plants', False, False),
+    ('Walk dog', False, True),
+    ('Water plants', True, True),
+    ('', False, True),
+])
+def test_reminder_time_retry(monkeypatch, tmp_path, second, same_batch, show_failure):
+    def call(text, when):
+        args = {'action': 'create', 'text': text, 'when': when}
+        return {'function': {'name': 'reminder', 'arguments': args}}
+
+    def dispatch(name, args):
+        if args['when'] == 'bad time':
+            return "I couldn't read the time 'bad time'."
+        return 'Reminder #1 set.'
+
+    first = call('Water plants' if second else '', 'bad time')
+    retry = call(second, 'tomorrow at 9am')
+    batches = [[first, retry]] if same_batch else [[first], [retry]]
+    replies = [{'tool_calls': batch} for batch in batches] + [{'content': 'Done.'}]
+    answer = _scripted_turn(monkeypatch, tmp_path, replies, dispatch, 'Set a reminder to water plants')
+    assert 'Reminder #1 set' in answer
+    assert ("couldn't read" in answer) == show_failure
