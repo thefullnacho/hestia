@@ -38,6 +38,10 @@ _SUBJECT_KIND = {"sighting": "species", "chore": "asset", "health": "pet"}
 # the mower is not an oil change, and neither is an NFC use-tap.
 _SERVICE_KINDS = ("chore", "service")
 
+# A maintained asset taken out of use (window ACs in winter) has its reminders paused by one event
+# and resumed by another, so the newest of the two is the state and the log keeps the history.
+PAUSE_KIND, RESUME_KIND = "maintenance_pause", "maintenance_resume"
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
   id INTEGER PRIMARY KEY,
@@ -867,12 +871,119 @@ def entity_profile(name: str) -> dict | None:
                 "recent": [dict(e) for e in evs]}
 
 
+_SCHEDULE_KEYS = ("interval_days", "annual_service_date", "service_dates")
+
+# Words around a spoken asset name that never identify it, and ones that only might: "the master
+# bedroom AC unit" is "AC Master". The second set is dropped only when keeping it matches nothing.
+_ASSET_GLUE = {"the", "a", "an", "my", "our", "of", "for", "all", "both", "every", "those", "these",
+               "two", "three", "four", "maintenance", "reminder", "reminders", "alert", "alerts"}
+_ASSET_LOOSE = {"unit", "units", "window", "portable", "room", "bedroom"}
+_COUNT_WORDS = {"both": 2, "two": 2, "three": 3, "four": 4}
+
+
+def _asset_words(text: str) -> list[str]:
+    t = re.sub(r"\bair[ -]?condition(?:er|ing)(s?)\b", r"ac\1", (text or "").lower())
+    t = re.sub(r"\ba/c|\ba\.c\.?", "ac", t)
+    return re.findall(r"[a-z0-9]+", re.sub(r"['\u2019]s?\b", lambda m: m.group()[1:], t))
+
+
+def _singulars(word: str) -> set[str]:
+    out = {word}
+    if len(word) > 2 and word.endswith("s"):
+        out.add(word[:-1])
+    if len(word) > 4 and word.endswith("es"):
+        out.add(word[:-2])
+    return out
+
+
+def match_assets(name: str, among: list[dict]) -> tuple[list[dict], bool]:
+    """(the assets of `among` a spoken name means, whether it plainly means all of them).
+
+    An exact name or alias is that one asset. Otherwise every word must be a whole word of the
+    asset's name, plurals aside, so "the ACs" finds "AC Living" and "AC Guest" but never the
+    furnace or the washing machine, which both contain "ac". Several hits are all meant only for
+    a plural, "all", or a count that agrees; "the AC" with three of them is a question."""
+    exact = resolve(name, kind="asset")
+    if exact:
+        return [a for a in among if a["id"] == exact["id"]], True
+    words = _asset_words(name)
+    wanted = [w for w in words if w not in _ASSET_GLUE]
+    for drop in (set(), _ASSET_LOOSE):
+        kept = [w for w in wanted if w not in drop]
+        if not kept:
+            continue
+        hits, plural = [], any(w in ("units", "all", "every") for w in words)
+        for a in among:
+            have = set(_asset_words(a["name"]))
+            forms = set().union(*(_singulars(w) for w in have))
+            if all(_singulars(w) & forms for w in kept):
+                hits.append(a)
+                plural |= any(w not in have and w.endswith("s") for w in kept)
+        if hits:
+            count = next((_COUNT_WORDS[w] for w in words if w in _COUNT_WORDS), None)
+            return hits, len(hits) == 1 or (count == len(hits) if count else plural)
+    return [], False
+
+
+def mentions_maintained(text: str) -> bool:
+    """Does the text name something on a service schedule? Every word of the asset's name, or
+    a word that several scheduled assets share as their kind ("AC" of AC Living, AC Guest)."""
+    said = set().union(*(_singulars(w) for w in _asset_words(text)), set())
+    names = [set(_asset_words(a["name"])) - _ASSET_GLUE for a in maintained_assets()]
+    shared = {w for n in names for w in n if sum(w in other for other in names) > 1}
+    return any(n and (n <= said or n & shared & said) for n in names)
+
+
+def _pause_state(c: sqlite3.Connection, entity_id: int, now: dt.datetime) -> dict | None:
+    """The pause in force on an asset at `now`, or None. A pause with an end date runs out by
+    itself on that date: nothing has to fire for the reminders to come back."""
+    r = c.execute("SELECT ts, kind, detail, attrs FROM events WHERE entity_id=? AND kind IN (?,?) "
+                  "ORDER BY id DESC LIMIT 1", (entity_id, PAUSE_KIND, RESUME_KIND)).fetchone()
+    if not r or r["kind"] == RESUME_KIND:
+        return None
+    until = json.loads(r["attrs"] or "{}").get("until")
+    if until and now.date().isoformat() >= until:
+        return None
+    return {"since": r["ts"][:10], "until": until, "reason": r["detail"]}
+
+
+def maintained_assets(now: dt.datetime | None = None) -> list[dict]:
+    """Every asset with a service schedule, with the pause in force on it (or None)."""
+    now = now or dt.datetime.now()
+    with _conn() as c:
+        rows = [_row_entity(r) for r in
+                c.execute("SELECT * FROM entities WHERE kind='asset' ORDER BY name").fetchall()]
+        return [{"id": e["id"], "name": e["name"], "paused": _pause_state(c, e["id"], now)}
+                for e in rows if any(e["attrs"].get(k) for k in _SCHEDULE_KEYS)]
+
+
+def paused_assets(now: dt.datetime | None = None) -> list[dict]:
+    """What is paused, for every place that lists what is due: a pause nobody can see is a
+    reminder that silently never comes back."""
+    return [{"name": a["name"], **a["paused"]} for a in maintained_assets(now) if a["paused"]]
+
+
+def set_maintenance_paused(assets: list[dict], paused: bool, until: str | None = None,
+                           reason: str | None = None) -> None:
+    """Pause or resume several assets in one transaction, so a group never ends up half done.
+    Neither event is a service: the clock keeps reading from the last real one."""
+    now = _now()
+    with _conn() as c:
+        c.executemany(
+            "INSERT INTO events(ts,kind,entity_id,action,detail,location,attrs,created_at) "
+            "VALUES(?,?,?,?,?,NULL,?,?)",
+            [(now, PAUSE_KIND if paused else RESUME_KIND, a["id"], "paused" if paused else "resumed",
+              reason, json.dumps({"until": until} if until else {}), now) for a in assets])
+
+
 def due_assets(now: dt.datetime | None = None) -> list[dict]:
     """Interval or annual calendar maintenance due, derived from SERVICE events.
     annual_service_date is MM-DD; overdue annual checks carry into the next year.
     Only `_SERVICE_KINDS` count: the clock measures time since the asset was last worked on,
     not since anything at all happened to it. Photographing the mower (a `photo` event, which
-    the asset-domain photo intake files against the asset itself) must not mark it maintained."""
+    the asset-domain photo intake files against the asset itself) must not mark it maintained.
+    A paused asset is left out until it is resumed or its pause runs out; whatever came due
+    meanwhile is due then, because showing one check too many is safer than losing one."""
     now = now or dt.datetime.now()
     out = []
     with _conn() as c:
@@ -882,6 +993,8 @@ def due_assets(now: dt.datetime | None = None) -> list[dict]:
             annual = attrs.get("annual_service_date")
             dates = attrs.get("service_dates")
             if not interval and not annual and not dates:
+                continue
+            if _pause_state(c, r["id"], now):
                 continue
             last = c.execute(
                 "SELECT ts FROM events WHERE entity_id=? AND kind IN "

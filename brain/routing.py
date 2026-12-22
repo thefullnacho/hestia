@@ -116,6 +116,24 @@ INTENT_TOOLS = {
 }
 
 
+# Maintenance reminders paused or resumed by talking ("I pulled the ACs out, pause the reminders").
+# The verb alone is not enough ("pause the movie"): it needs a maintenance word or the name of
+# something the house keeps on a service schedule.
+_PAUSE_VERB = (r"\b(?:(?:un)?paus(?:e|ed|ing)|resum(?:e|ed|ing)|snooz(?:e|ed|ing)|stop|quit|start|restart|"
+               r"pull(?:ed|ing)?|took|taken|put|stored|removed|back (?:in|up|out)|in storage|away)\b")
+
+
+def pauses_maintenance(text: str) -> bool:
+    if not re.search(_PAUSE_VERB, text, re.I):
+        return False
+    if re.search(r"\bmaintenance\b|\bservice (?:reminders?|alerts?)\b", text, re.I):
+        return True
+    try:
+        return records_store.DB_PATH.exists() and records_store.mentions_maintained(text)
+    except Exception:  # noqa: BLE001 — routing must never fail a turn over the records tables
+        return False
+
+
 def routing_text(messages: list[dict]) -> str:
     latest = messages[-1]['content']
     if len(latest) < 300 and re.match(r'^(?:what about|how about|and |which one|was that|did it)\b', latest, re.I):
@@ -133,7 +151,7 @@ def required_writes(text: str) -> set[str]:
     """Narrow explicit command detection, not a general intent classifier."""
     start = r"(?:^|\band\s+|\bthen\s+)(?:please\s+)?"
     patterns = {
-        'records': start + r"(?:log|record)\b",
+        'records': start + r"(?:(?:log|record)\b|(?:pause|unpause|resume)\b[^.!?]{0,80}\bmaintenance\b)",
         'home': start + r"(?:(?:turn|switch|flip|shut)\b[^.!?]{0,120}\b(?:on|off)\b|(?:kill|cut|put)\b)",
         'reminder': start + r"(?:remind me|set (?:a |an )?(?:timer|reminder))\b",
         'shopping': start + r"add\b[^.!?]*\b(?:shopping|grocery) list\b",
@@ -201,6 +219,8 @@ def asked_writes(text: str) -> set[str]:
     phrasings above. Read only by the guard on writes after web content."""
     required = required_writes(text)
     extra = {name for name, pattern in _ASKED.items() if re.search(pattern, text, re.I)}
+    if re.search(_NOT + r"\b(?:(?:un)?pause|resume)\b", text, re.I) and pauses_maintenance(text):
+        extra.add('records')
     # "Turn off the news" is not a light: the home tool needs a light or a light area named.
     areas = "|".join(map(re.escape, tools.home.light_areas()))
     if 'home' in extra - required and not re.search(
@@ -245,6 +265,9 @@ def request_schemas(user_text: str) -> list:
     # when the words overlap one. A local read; an empty allow set already means every tool.
     if allow and 'goals' not in allow and finishes_open_step(query):
         allow.add('goals')
+    # "Pause the reminders" reads as the reminder tool alone; the one that can do it is records.
+    if allow and 'records' not in allow and pauses_maintenance(query):
+        allow.add('records')
     if (plan['garden_topic'] and is_soil_readout(user_text) and plan.get('soil_available')
             and not explicit):
         return []

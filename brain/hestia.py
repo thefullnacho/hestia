@@ -950,8 +950,7 @@ async def maintenance_due():
     """Assets whose service interval has lapsed, as JSON — the same records_store.due_assets()
     the `records due` chat action formats for speech, so the dashboard and the spoken answer
     can never disagree (same move as /status vs. the `status` tool)."""
-    rows = await asyncio.to_thread(records_store.due_assets)
-    return JSONResponse({"count": len(rows), "assets": rows})
+    return JSONResponse(await asyncio.to_thread(_today_maintenance))
 
 
 @app.get("/board.png")
@@ -1016,7 +1015,7 @@ def _today_calendar(now: _dt.datetime) -> dict:
 
 def _today_maintenance() -> dict:
     rows = records_store.due_assets()
-    return {"count": len(rows), "assets": rows}
+    return {"count": len(rows), "assets": rows, "paused": records_store.paused_assets()}
 
 
 def _today_goals() -> dict:
@@ -1044,7 +1043,7 @@ async def today():
      "shopping":    {"items": ["milk", ...]},                           open items only
      "calendar":    {"events": [{"summary", "start", "end", "all_day", "location", "calendar"}]},
      "queue":       board.snapshot(), the same object /queue.json serves,
-     "maintenance": {"count", "assets"}, the same object /maintenance/due serves,
+     "maintenance": {"count", "assets", "paused"}, the same object /maintenance/due serves,
      "goals":       {"active": [{"id","title","done","total","next"}], "overdue", "today", "drafts"}}"""
     now = _dt.datetime.now()
     sections = {

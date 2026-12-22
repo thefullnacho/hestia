@@ -225,7 +225,7 @@ keeps HA's Assist and other OpenAI clients unaffected.
 
 `GET /today` is the app's Today view and calls no model: reminders due by tonight,
 open shopping items, today's calendar, the board queue (`/queue.json`) and maintenance
-due (`/maintenance/due`). Each section is read on its own; a backend that is down turns
+due (`/maintenance/due`, with what is paused under `paused`). Each section is read on its own; a backend that is down turns
 only its section into `{"error": ...}`.
 
 ## The app

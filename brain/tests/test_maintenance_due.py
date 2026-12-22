@@ -16,7 +16,7 @@ def client(db):
 def test_due_empty_when_nothing_overdue(client):
     r = client.get("/maintenance/due")
     assert r.status_code == 200
-    assert r.json() == {"count": 0, "assets": []}
+    assert r.json() == {"count": 0, "assets": [], "paused": []}
 
 
 def test_due_lists_overdue_assets(client, db):
@@ -33,4 +33,4 @@ def test_due_excludes_recently_serviced(client, db):
     db.log_event("service", subject="Furnace", action="serviced", detail="serviced",
                 subject_kind="asset", strict_subject=True)
     r = client.get("/maintenance/due")
-    assert r.json() == {"count": 0, "assets": []}
+    assert r.json() == {"count": 0, "assets": [], "paused": []}
