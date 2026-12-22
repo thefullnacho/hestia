@@ -164,7 +164,7 @@ function render() {
   if (!messages.length) { renderEmpty(); return; }
   for (const m of messages) {
     const d = bubble(m.role === 'user' ? 'me' : 'you', m.content);
-    if (m.role === 'assistant') addReceipts(d, m.receipts);
+    if (m.role === 'assistant') { addReceipts(d, m.receipts); addSteps(d, m.steps); }
   }
   log.scrollTop = log.scrollHeight;
 }
@@ -208,6 +208,22 @@ function bubble(cls, text) {
   log.appendChild(d);
   log.scrollTop = log.scrollHeight;
   return d;
+}
+
+// The tool calls a turn made, in order, above the reply. The brain sends each as it starts and
+// doesn't store them, so they last until the conversation is loaded again.
+function addSteps(msgEl, steps) {
+  if (!steps || !steps.length) return;
+  const list = document.createElement('ol');
+  list.className = 'steps';
+  list.setAttribute('aria-label', 'Tools Hestia used');
+  for (const s of steps) {
+    const li = document.createElement('li');
+    li.textContent = s;
+    list.appendChild(li);
+  }
+  msgEl.querySelector('.steps')?.remove();
+  msgEl.insertBefore(list, msgEl.querySelector('.msg-content'));
 }
 
 // The brain's own record of what it did, one chip per action: did the light actually go off.
@@ -312,6 +328,7 @@ async function submit({ viaVoice = false, text: given = null } = {}) {
   Hestia.ember.set('turn', 'thinking');
   log.scrollTop = log.scrollHeight;
   let contentEl = null;
+  const steps = [];
   const here = () => activeId === threadId;
   function settle(reply) {
     if (!here()) return;
@@ -323,13 +340,16 @@ async function submit({ viaVoice = false, text: given = null } = {}) {
       contentEl = document.createElement('div');
       contentEl.className = 'msg-content';
       pending.appendChild(contentEl);
+      addSteps(pending, steps);
     }
     contentEl.innerHTML = formatMarkdown(reply);
     log.scrollTop = log.scrollHeight;
   }
   function progress(status) {
     if (!here() || contentEl) return;
-    pending.textContent = status;
+    steps.push(status);
+    addSteps(pending, steps);     // under "Thinking…", which stays: the model is still working
+    log.scrollTop = log.scrollHeight;
     announce(status);
   }
 
@@ -378,7 +398,7 @@ async function submit({ viaVoice = false, text: given = null } = {}) {
     retryTurn = null;
     reply = reply.trim() || '(empty reply)';
     if (here()) {
-      messages.push({ role: 'assistant', content: reply, receipts });
+      messages.push({ role: 'assistant', content: reply, receipts, steps });
       settle(reply);
       addReceipts(pending, receipts);
       attachActions(pending, reply);

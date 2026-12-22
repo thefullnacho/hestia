@@ -218,7 +218,9 @@ a still-default thread from the question. Without `thread_id`, nothing changes.
 is announced before dispatch as `{"object": "hestia.status", "status": "Checking the
 weather…"}`, a chunk with no `choices`. The phrase comes from a fixed table in
 `tool_phrases.py` keyed by tool and arguments, never from the model, so it states what
-is being dispatched, not whether it worked. The final chunk, or the JSON response when
+is being dispatched, not whether it worked. Every tool needs a phrase there (a test fails
+without one). The app lists them in order under "Thinking…" and keeps the list above the
+reply; it isn't stored, so it is gone when the conversation is loaded again. The final chunk, or the JSON response when
 not streaming, carries `receipts: [{tool, status, text}]` from the turn's actions, with
 status succeeded, failed or unknown. Without the flag the wire format is unchanged, which
 keeps HA's Assist and other OpenAI clients unaffected.
