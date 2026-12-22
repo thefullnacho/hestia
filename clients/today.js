@@ -24,6 +24,8 @@
   };
   const failed = (sec) => sec && sec.error ? '<p class="t-err">' + esc(sec.error) + '</p>' : '';
   const card = (title, inner) => '<div class="card"><h2>' + esc(title) + '</h2>' + inner + '</div>';
+  // Paused maintenance stays in sight, so a pause nobody lifted is noticed.
+  const pausedNames = (rows) => rows.map(p => p.name + (p.until ? ' (until ' + p.until + ')' : ' (since ' + p.since + ')')).join(', ');
   const list = (rows, none) => rows.length ? '<ul class="t-list">' + rows.join('') + '</ul>' : '<p class="t-none">' + esc(none) + '</p>';
 
   function memoryItem(p) {
@@ -256,7 +258,8 @@
     const m = t.maintenance || {};
     if ('maintenance' in t) h += card('Maintenance', failed(m) || list((m.assets || []).map(a =>
       '<li><span>' + esc(a.name) + '</span><span class="when late">' +
-      esc(a.reason || (a.days_since != null ? a.days_since + 'd overdue' : 'due')) + '</span></li>'), 'All assets current.'));
+      esc(a.reason || (a.days_since != null ? a.days_since + 'd overdue' : 'due')) + '</span></li>'), 'All assets current.') +
+      ((m.paused || []).length ? '<p class="meta" style="margin-top:10px">Paused: ' + esc(pausedNames(m.paused)) + '</p>' : ''));
 
     const shop = t.shopping || {};
     if ('shopping' in t) h += card('Shopping list', failed(shop) || list((shop.items || []).map(i => '<li><span>' + esc(i) + '</span></li>'), 'The list is empty.'));

@@ -34,7 +34,7 @@ def test_today_bundles_every_section(client):
     assert body["calendar"]["events"][0]["summary"] == "Vet"
     assert body["calendar"]["events"][0]["start"].endswith("09:00")
     assert body["queue"] == {"columns": {"hands": []}}
-    assert body["maintenance"] == {"count": 0, "assets": []}
+    assert body["maintenance"] == {"count": 0, "assets": [], "paused": []}
 
 
 def test_one_backend_down_blanks_only_its_section(client, monkeypatch):

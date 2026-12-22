@@ -14,15 +14,20 @@ Actions:
   entity   — profile a named thing: its attributes, relations, and recent events.
   relate   — link two entities (e.g. a pup —sire→ Momo; a person —owns→ a pet).
   due      — service reminders: assets past their interval since last logged.
+  pause    — stop the service reminders of an asset that is out of use ("I pulled the ACs
+             out"), until resumed or until a date the person gave. One name can mean several.
+  resume   — start them again.
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 
 import breeding_followups
 import docs_store
 import records_store as store
+from tools.reminder import _MONTHS, parse_when
 
 SCHEMA = {
     "type": "function",
@@ -52,18 +57,23 @@ SCHEMA = {
                         "Bed 2') — pass bed, crop, qty and unit; use this INSTEAD of a plain log so "
                         "the amount is kept, 'yield' to answer 'how much X have we picked this "
                         "year / how did the beds do', "
-                        "'due' for overdue service reminders. Prefer this over plain memory whenever "
+                        "'due' for overdue service reminders, "
+                        "'pause' when a maintained item is out of use for a while or the person wants "
+                        "its maintenance reminders stopped ('I pulled the ACs out', 'pause the furnace "
+                        "maintenance'), 'resume' when it is back in use ('the ACs are back in'); use "
+                        "these INSTEAD of a log or a `reminder`. Prefer this over plain memory whenever "
                         "the thing is an entity or a dated record, not just a loose preference."),
         "parameters": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["remember", "log", "birth", "weigh", "harvest", "yield", "recent", "entity", "relate", "due"]},
+                "action": {"type": "string", "enum": ["remember", "log", "birth", "weigh", "harvest", "yield", "recent", "entity", "relate", "due", "pause", "resume"]},
                 "bed": {"type": "string", "description": "for harvest/yield: the bed or zone picked from, e.g. 'Bed 4', 'Carrots Round Bed'"},
                 "crop": {"type": "string", "description": "for harvest/yield: what was picked, e.g. 'Tomatoes'"},
                 "qty": {"type": ["number", "string"], "description": "for harvest/weigh: how much — a plain number, or the full amount as text ('2 lb 7 oz') when it's a mixed/compound weight that doesn't reduce to one unit"},
                 "unit": {"type": "string", "description": "for harvest: lb/oz/kg/g for weight, pint/quart for volume, or omit for a plain count. for weigh: oz/g/lb/kg — a weight unit is required"},
                 "year": {"type": "integer", "description": "for yield: season year (default this year)"},
-                "name": {"type": "string", "description": "entity name (remember/entity; the 'from' for relate; the puppy's name for birth)"},
+                "name": {"type": "string", "description": "entity name (remember/entity; the 'from' for relate; the puppy's name for birth; for pause/resume: the item in the person's own words, plural kept, e.g. 'the ACs')"},
+                "until": {"type": "string", "description": "for pause: when to start again, only if the person said, in their words, e.g. 'May', 'June 1'"},
                 "dam": {"type": "string", "description": "for birth: the mother's name"},
                 "sire": {"type": "string", "description": "for birth: the father's name"},
                 "sex": {"type": "string", "description": "for birth: male/female"},
@@ -163,6 +173,113 @@ def _as_dict(x) -> dict | None:
     return {}
 
 
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _day_words(iso: str) -> str:
+    d = dt.date.fromisoformat(iso)
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def _until_date(phrase: str) -> str | None:
+    """The day a pause ends, from the person's words: a bare month is its first day, everything
+    else is the house's one date parser. None when unreadable or not in the future."""
+    today = dt.date.today()
+    s = re.sub(r"^(?:until|till|in|on|the start of|early)\s+", "", phrase.strip().lower())
+    m = re.fullmatch(r"([a-z]+)\.?(?:\s+(\d{4}))?", s)
+    if m and m.group(1) in _MONTHS:
+        month = _MONTHS[m.group(1)]
+        year = int(m.group(2)) if m.group(2) else today.year + (month <= today.month)
+        day = dt.date(year, month, 1)
+    else:
+        when = parse_when(s)
+        if not when:
+            return None
+        day = when.date()
+    return day.isoformat() if day > today else None
+
+
+def _find_assets(name: str, among: list[dict], everything: list[dict]) -> tuple[list[dict], str | None]:
+    """The assets a spoken name means, or what to say instead. "AC Guest and AC Master" is read
+    as two names when it is not one; if any part fails, nothing is chosen."""
+    parts = [name]
+    if not store.match_assets(name, everything)[0]:
+        parts = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", name) if p.strip()]
+    found: dict[int, dict] = {}
+    for part in parts:
+        hits, sure = store.match_assets(part, among)
+        if not hits:
+            hits, sure = store.match_assets(part, everything)
+        if not hits:
+            known = _names([a["name"] for a in everything]) if everything else "none"
+            return [], (f"Not found: nothing with a maintenance schedule matches '{part}', so nothing "
+                        f"changed. On a schedule: {known}.")
+        if not sure:
+            return [], f"Which one: {', '.join(a['name'] for a in hits)}, or all of them? Nothing changed yet."
+        found.update({a["id"]: a for a in hits})
+    return list(found.values()), None
+
+
+def _set_paused(assets: list[dict], paused: bool, **kw) -> None:
+    """Write it, and drop the board's few-minute copy so Today and the board agree at once."""
+    import board  # here, not at the top: board pulls in drawing code no other action needs
+    store.set_maintenance_paused(assets, paused, **kw)
+    board.forget_home()
+
+
+def _pause(name: str, until: str | None, reason: str | None) -> str:
+    end = None
+    if (until or "").strip():
+        end = _until_date(until)
+        if not end:
+            return (f"Error: couldn't read '{until}' as a day ahead, so nothing was paused. "
+                    "Give a month or a date, or leave it out to pause until told otherwise.")
+    maintained = store.maintained_assets()
+    assets, problem = _find_assets(name, maintained, maintained)
+    if problem:
+        return problem
+    # Already paused and no new end date: leave it, so its end date is not wiped by a repeat.
+    fresh = [a for a in assets if end or not a["paused"]]
+    out = []
+    if fresh:
+        _set_paused(fresh, True, until=end, reason=reason)
+        out.append(f"Paused maintenance reminders for {_names([a['name'] for a in fresh])} "
+                   + (f"until {_day_words(end)}." if end else "until you say to resume them."))
+    for a in assets:
+        if a not in fresh:
+            out.append(f"Already paused: {_paused_words({'name': a['name'], **a['paused']})}.")
+    return " ".join(out)
+
+
+def _paused_words(p: dict) -> str:
+    return (f"{p['name']} (since {_day_words(p['since'])}"
+            + (f", until {_day_words(p['until'])}" if p["until"] else "") + ")")
+
+
+def _resume(name: str) -> str:
+    maintained = store.maintained_assets()
+    paused = [a for a in maintained if a["paused"]]
+    if re.fullmatch(r"(?:all|everything|all of (?:them|it))", name.strip().lower()) and paused:
+        assets, problem = paused, None
+    else:
+        assets, problem = _find_assets(name, paused, maintained)
+    if problem:
+        return problem
+    back = [a for a in assets if a["paused"]]
+    if not back:
+        return f"Already active: maintenance reminders for {_names([a['name'] for a in assets])} were not paused."
+    _set_paused(back, False)
+    names = [a["name"] for a in back]
+    due = [d for d in store.due_assets() if d["name"] in names]
+    reply = f"Resumed maintenance reminders for {_names(names)}."
+    if due:
+        reply += " Due now: " + "; ".join(
+            f"{d['name']} ({d['schedule']}, "
+            + ("never logged)" if d["last"] == "never" else f"last {_day_words(d['last'])})") for d in due) + "."
+    return reply
+
+
 def execute(action: str, name: str | None = None, kind: str | None = None,
             aliases: list | None = None, attrs: dict | None = None,
             subject: str | None = None, did: str | None = None, detail: str | None = None,
@@ -171,7 +288,7 @@ def execute(action: str, name: str | None = None, kind: str | None = None,
             dam: str | None = None, sire: str | None = None, sex: str | None = None,
             weight: str | None = None, color: str | None = None, litter: str | None = None,
             bed: str | None = None, crop: str | None = None, qty: float | str | None = None,
-            unit: str | None = None, year: int | None = None) -> str:
+            unit: str | None = None, year: int | None = None, until: str | None = None) -> str:
     try:
         # attrs validation is shared by the three actions that take it; a malformed string
         # is refused outright, never silently dropped (the log-kind defaulting lesson:
@@ -255,6 +372,8 @@ def execute(action: str, name: str | None = None, kind: str | None = None,
             # small model that forgets `kind` (seen on garden observations) still records
             # the event instead of silently dropping it.
             kind = kind or "note"
+            if kind in (store.PAUSE_KIND, store.RESUME_KIND):
+                return "Error: use action 'pause' or 'resume' for that; nothing was recorded."
             r = store.log_event(kind, subject=subject, action=did, detail=detail,
                                 location=location, ts=ts, attrs=attrs)
             reply = _stored(r, did, detail, location)
@@ -335,12 +454,19 @@ def execute(action: str, name: str | None = None, kind: str | None = None,
 
         if action == "due":
             d = store.due_assets()
+            paused = store.paused_assets()
+            tail = "\nPaused, not reminding: " + "; ".join(map(_paused_words, paused)) + "." if paused else ""
             if not d:
-                return "Nothing is overdue."
+                return "Nothing is overdue." + tail
             return "Overdue:\n" + "\n".join(
                 f"  {x['name']}: {x.get('schedule') or str(x['interval_days']) + 'd'}, "
                 + (f"last {x['last']} ({x['days_since']}d ago)" if x['days_since'] is not None else "never logged")
-                for x in d)
+                for x in d) + tail
+
+        if action in ("pause", "resume"):
+            if not (name or "").strip():
+                return f"Error: {action} needs the item's name."
+            return _pause(name, until, detail) if action == "pause" else _resume(name)
 
         return f"Error: unknown action '{action}'."
     except Exception as e:  # noqa: BLE001

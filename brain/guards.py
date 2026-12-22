@@ -31,10 +31,11 @@ _ASKS = re.compile(r"\b(?:save|import|add|keep|draft|read|summar\w*|open|what|ho
 # sentence ("imported ... into your recipe collection", "Reminder #23 set"). Narrow on purpose,
 # so "I've put together a summary" passes; and it only applies when no tool ran at all.
 _CLAIM_VERB = (r"\b(?:set|added|logged|saved|imported|scheduled|created|recorded|drafted|booked|"
-               r"marked|crossed off|removed)\b")
+               r"marked|crossed off|removed|paused|resumed)\b")
 _CLAIM_STORE = (r"\b(?:reminders?|alarm|timer|(?:shopping|grocery|to-?do) list|list|calendar|recipes?|"
                 r"collection|drafts?|log|records?|inventory|pantry|goals?|plans?|steps?)\b")
-_CLAIMS = re.compile(rf"\breminder #\d+ set\b|{_CLAIM_VERB}[^.!?\n]{{0,80}}{_CLAIM_STORE}|"
+_CLAIMS = re.compile(rf"\breminder #\d+ set\b|\bmaintenance\b[^.!?\n]{{0,40}}\b(?:is|are) (?:now )?(?:paused|resumed)\b|"
+                     rf"{_CLAIM_VERB}[^.!?\n]{{0,80}}{_CLAIM_STORE}|"
                      rf"{_CLAIM_STORE}[^.!?\n]{{0,40}}\b(?:is|are|has been|have been|was) "
                      rf"(?:now )?{_CLAIM_VERB}", re.I)
 # The same claim in the shapes smaller models use (2026-10-29, Nanbeige and Gemma 4 E4B/E2B):
@@ -42,7 +43,7 @@ _CLAIMS = re.compile(rf"\breminder #\d+ set\b|{_CLAIM_VERB}[^.!?\n]{{0,80}}{_CLA
 # queued and downloading". Held to the first person, a pronoun object, or on/off, so "Turning
 # the compost weekly helps" and "Saved seeds keep for years" stay advice.
 _DID = (r"(?:saved|logged|recorded|added|set|scheduled|created|stored|queued|started|grabbed|"
-        r"downloaded|marked|updated|removed|deleted|turned|switched|booked)")
+        r"downloaded|marked|updated|removed|deleted|turned|switched|booked|paused|resumed)")
 _OPENER = r"(?:(?:done|ok(?:ay)?|sure|got it|all set)\W+)?"
 QUESTION = re.compile(r"\b(?:what|how|why|which|where|should|tell me)\b|\?", re.I)
 # A tool call written out as text ("records:log(did='vaccinated', ...)"): the model knew the call
