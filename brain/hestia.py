@@ -51,6 +51,7 @@ import memory_store  # noqa: E402
 import identify  # noqa: E402
 import sightings_store  # noqa: E402
 import nfc  # noqa: E402
+import here  # noqa: E402
 import whelp_form  # noqa: E402
 import capabilities  # noqa: E402
 import modules  # noqa: E402
@@ -1674,6 +1675,26 @@ async def nfc_log(request: Request):
             nfc.log_use_tag, subject, str(form.get("minutes") or ""), str(form.get("note") or ""))
     else:
         body, status = nfc.error_page(f"Unknown kind '{kind}'.", "400"), 400
+    return HTMLResponse(body, status_code=status)
+
+
+# --- Place tags (no model in the path, see here.py) -------------------------------------
+@app.get("/here")
+async def here_tap(token: str = "", p: str = ""):
+    """The one open item for the place a tag sits at. Sends nothing; a tap is the only trigger."""
+    if not NFC_TOKEN or token != NFC_TOKEN:
+        return HTMLResponse(nfc.bad_token_page(), status_code=401)
+    body, status = await asyncio.to_thread(here.tap_page, p, token)
+    return HTMLResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/here/answer")
+async def here_answer(request: Request):
+    form = await request.form()
+    if not NFC_TOKEN or str(form.get("token") or "") != NFC_TOKEN:
+        return HTMLResponse(nfc.bad_token_page(), status_code=401)
+    body, status = await asyncio.to_thread(here.answer_page, str(form.get("tap") or ""),
+                                           str(form.get("answer") or ""))
     return HTMLResponse(body, status_code=status)
 
 
