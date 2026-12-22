@@ -11,11 +11,18 @@ import re
 _PLAIN = {
     "weather": "Checking the weather…",
     "status": "Checking on the house systems…",
-    "search": "Searching the web…",
-    "memory": "Checking what I remember…",
+    "library": "Looking in the library…",
     "skill": "Looking up the details…",
 }
 _ACTIONS = {
+    "search": {"fetch": "Reading a web page…", "": "Searching the web…"},
+    "memory": {"write": "Making a note to remember…", "": "Checking what I remember…"},
+    "doc": {"": "Drafting the document…"},
+    "goals": {"propose": "Drafting the plan…", "done": "Marking that step done…",
+              "": "Checking the goals…"},
+    "inventory": {"add": "Adding it to the inventory…", "use": "Taking it out of the inventory…",
+                  "count": "Updating the count…", "move": "Updating where it's kept…",
+                  "": "Checking the inventory…"},
     "shopping": {"add": "Adding to the shopping list…", "remove": "Taking it off the shopping list…",
                  "clear": "Clearing the shopping list…", "": "Reading the shopping list…"},
     "calendar": {"add": "Adding it to the calendar…", "change": "Changing the calendar…",
@@ -43,7 +50,7 @@ def _target(entity_id) -> str:
 
 def phrase(name: str, args) -> str:
     args = args if isinstance(args, dict) else {}
-    action = str(args.get("action") or "")
+    action = str(args.get("action") or args.get("op") or "")   # memory calls its action `op`
     if name == "home":
         target = _target(args.get("entity_id"))
         if action in ("turn_on", "turn_off"):
