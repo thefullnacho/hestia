@@ -61,7 +61,7 @@ anything set by hand (Home Assistant's `HA_URL` and `HA_TOKEN`) in a `local.conf
 weather with a location, status). Everything else is a module the household turns on with
 `--modules`, comma separated, from the list in `brain/modules.py`: `calendar`, `home`, `chores`,
 `garden`, `animals`, `records`, `library`, `inventory`, `recipes`, `goals`, `media`, `search`,
-`identify`. A friend who only wants a calendar gets `--modules calendar`. A module that is off
+`identify`, `attention` (place tags, an experiment). A friend who only wants a calendar gets `--modules calendar`. A module that is off
 is not offered to the model, has no Today card or menu entry, and its pages and API answer 404
 (the chore queue, the board, the litter and NFC forms included). With `inventory` or `library` off
 the box refuses the iPhone app's receipt or document scans, though the app still shows those

@@ -106,6 +106,24 @@ The URL file is written owner-only and never printed, because every line contain
 token. The label is uppercased for legibility while the subject keeps the original casing;
 entity resolution is case-insensitive, so the two still land on one record.
 
+### A place tag
+
+A tag stuck on a machine can show the one open thing to do there (`brain/here.py`). It needs no
+stake and no positions entry. Take any URL from the URL file and change its path and slug:
+
+```
+http://<brain host>:8730/here?token=<token>&p=printer
+```
+
+The slug is the place's name, lowercase with hyphens. Write `@printer` anywhere in a queue row or a
+goal step to tie it to that tag; the end of the row is best, because a queue row is recognized by its
+title and changing the title makes it a new row. Maintenance shows up for an asset called "printer"
+or with that alias, or one whose attrs say `{"place": "printer"}`. An inventory item (`thing`) has no
+maintenance dates, so it does not count.
+
+The page asks useful, not now or wrong item. After ten answers it says whether at least seven were
+useful and at most one was wrong, which is the bar for letting Hestia send a message about it.
+
 ### Rendering one
 
 ```sh
