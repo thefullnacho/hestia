@@ -20,6 +20,24 @@ in `SECURITY.md`.
 - Crossing a design invariant requires a human operator decision. Ignored or sensitive untracked
   paths remain private by default.
 
+## Repository state
+
+- Current branch: `main`; it contains the feature branch and `origin/main`.
+- The handover review found uncommitted edits in `CURRENT.md` and `STATUS.md`; they are included
+  in the documentation commit on `main`.
+- No push has been performed.
+
+## In flight
+
+- The handover workflow is documented, but automatic 75% triggering still depends on harness
+  support.
+- Targeted calendar and module tests passed: 163 tests.
+
+## Next action
+
+Review the local documentation commit and push it if desired. Configure automatic 75% handover
+triggering in the harness, or continue using `wrap handover` manually.
+
 ## Context recovery
 
 Read this file first, then `README.md`, `ARCHITECTURE.md`, `SECURITY.md`, and `CLAUDE.md`. Check

@@ -7,6 +7,24 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-27 - Handover reconciled with main and verified
+
+Fast-forwarded local `main` to `origin/main`, then fast-forwarded it to the feature branch. The
+handover review had found uncommitted edits in `CURRENT.md` and `STATUS.md`; this update records
+the branch state and includes those edits in the documentation commit. Targeted calendar and
+module tests passed: 163 tests. No push performed.
+
+---
+
+## 2026-12-27 - Handover workflow prepared
+
+Extended the `source-command-wrap` skill with `wrap handover`, which updates `CURRENT.md` and
+this log only. Next session: read `CURRENT.md`, check the branch and worktree, then run the
+calendar and module tests after the merge. Automatic 75% triggering still requires harness
+support.
+
+---
+
 ## 2026-12-27 - Current-state context added
 
 Added `CURRENT.md` as a short snapshot for rebuilding context. The latest work merged `origin/main`
