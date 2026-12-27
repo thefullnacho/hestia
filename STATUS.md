@@ -7,6 +7,14 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-27 - Current-state context added
+
+Added `CURRENT.md` as a short snapshot for rebuilding context. The latest work merged `origin/main`
+and aligned the calendar, network, phone, and privacy documentation. `STATUS.md` remains the
+historical log.
+
+---
+
 ## 2026-12-27 - Tool inventory documentation corrected
 
 The brain registry has 15 model-facing tools: `calendar`, `doc`, `goals`, `home`, `inventory`,
