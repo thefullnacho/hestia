@@ -1,9 +1,10 @@
 # Hestia
 
 A local-first, self-hosted assistant for your home. One stateful "brain" runs a local LLM on
-hardware you own, and every window into it — your phone, a terminal, the kitchen mic, Home
-Assistant — talks to that same brain. Nothing runs in the cloud, nothing is exposed to the
-internet, and your data never leaves the house.
+hardware you own. Your phone, a terminal, the kitchen mic, and Home Assistant all talk to that
+same brain. The brain and its data stay on your own machines by default. Tailscale is the network
+authentication boundary. Approved features may make outbound connections, as documented in
+[SECURITY.md](SECURITY.md).
 
 **The idea it's built on.** Most "AI for the home" points the model at the things it's *worst*
 at: remembering a schedule, watching a threshold, firing a reminder at the right minute. Hestia
@@ -17,13 +18,13 @@ the long version; [MEMORY-DESIGN.md](MEMORY-DESIGN.md) covers the memory plan.)
 
 - **A brain** (`brain/`) — an OpenAI-compatible endpoint (`POST /v1/chat/completions`) wrapping a
   local LLM (Ollama, `gemma4:12b`) with an agent loop. Every client speaks one dialect.
-- **Twelve scoped tools** — `calendar` (the household calendar, Hestia's own store: people, repeats, one-off changes, undo),
-  `goals` (household goals: the model drafts a dated plan, a person approves it, code tracks it),
-  `home` (control Home Assistant), `media` (Plex + *arr), `memory`, `records`, `recipe` (the
-  household's recipe collection), `reminder`, `search`, `shopping` (the household shopping list,
-  backed by HA's todo list), `status`, `weather`. There is
-  deliberately **no shell tool**: the brain can act in your house but cannot run arbitrary
-  commands.
+- **Fifteen scoped tools** — `calendar` (the household calendar, Hestia's own store: people, repeats, one-off changes, undo),
+  `doc` (human-approved house documents), `goals` (household goals: the model drafts a dated plan, a person approves it, code tracks it),
+  `home` (control Home Assistant), `inventory` (house supplies), `library` (searchable house documents),
+  `media` (Plex + *arr), `memory`, `records`, `recipe` (the household's recipe collection),
+  `reminder`, `search`, `shopping` (the household shopping list, backed by HA's todo list),
+  `status`, `weather`. There is deliberately **no shell tool**: the brain can act in your house
+  but cannot run arbitrary commands.
 - **Memory that grows** — markdown soft-facts plus a SQLite record of the things in your life
   (pets, garden, wildlife, chores), and a background note-taker that *proposes* durable facts for
   you to approve rather than writing them silently.
@@ -188,8 +189,9 @@ sudo tailscale up
 
 Then on the phone: install the Tailscale app, sign in to the same tailnet. The
 brain is then reachable at `http://<gpu-box-tailscale-name>:8730/v1` from any app
-that speaks OpenAI (set that as the base URL; any API key string works — Ollama
-ignores it). Nothing is exposed to the public internet.
+that speaks OpenAI (set that as the base URL; any API key string works, and Ollama
+ignores it). Tailscale provides the network authentication boundary; the brain is
+not publicly exposed.
 
 ### Brain layout
 

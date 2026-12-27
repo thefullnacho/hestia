@@ -7,7 +7,9 @@ Guidance for Claude Code working in this repository.
 Hestia is a local-first home assistant: **one stateful brain, many thin windows.** A local LLM
 (Ollama, `gemma4:12b`) sits behind an OpenAI-compatible endpoint; the phone, the terminal, the
 kitchen mic, and Home Assistant are all clients of that same brain, sharing one memory and one
-tool set. Nothing runs in the cloud. Nothing is exposed to the public internet.
+tool set. The brain and its state run on your own machines. Tailscale is the network
+authentication boundary, and the brain is not publicly exposed. Features that need outbound
+connections are explicit operator decisions, documented in `SECURITY.md`.
 
 `ARCHITECTURE.md` is the long version. `MEMORY-DESIGN.md` covers the memory plan. `CALENDAR-DESIGN.md` is the calendar of Hestia's own (`calendar_store.py`). `SECURITY.md`
 and `AUDIT.md` hold the security posture. `PHONE-APP.md` is the draft spec for the iPhone app. Read those before proposing structural changes.
@@ -37,7 +39,7 @@ bulk-touched. Control those one at a time, by name.
 |---|---|
 | `brain/hestia.py` | FastAPI app, `POST /v1/chat/completions`, the agent loop, `/v1/threads`, the model-free `/today` |
 | `brain/backend.py` | The only door to a model server: `chat()` for turns with tools, `complete()`/`acomplete()` for text without (the timed jobs, note-taker, recipe organizer). Ollama's native API or any OpenAI-compatible server (`HESTIA_BACKEND`). A new place to run the model is a new backend here; a test fails if another module posts to a model server |
-| `brain/phone.py` | The box's end of the phone: the `/v1/model/socket` WebSocket the app dials (device token required), the model file it downloads, and draining queued model work when a phone connects. `HESTIA_BACKEND=phone`. Wire format in `PHONE-APP.md` |
+| `brain/phone.py` | The box's end of the phone: the `/v1/model/socket` WebSocket the app dials. The phone connection is a superuser path behind Tailscale's network authentication boundary; a device token is an additional socket control. It downloads the model file and drains queued model work when a phone connects. `HESTIA_BACKEND=phone`. Wire format in `PHONE-APP.md` |
 | `brain/chat_format.py` | For a model run as plain text completion (the phone): renders the prompt with the model's own chat template and reads its tool calls back out. Matches llama-server byte for byte (`benchmarks/phone-render/`) |
 | `brain/model_jobs.py` | Model work that waits for a phone: with `HESTIA_BACKEND=phone` the timed jobs and note-taker queue their model step here, and a registered finisher completes the job when the answer comes. Facts, reminders and thresholds never wait |
 | `brain/push.py` | The content-free APNs ping that wakes the app: fixed words only, sent when model work queues or a reminder is made elsewhere with the app closed, debounced per device. Device token arrives in the socket hello. Dry run without a key (`secrets/push.env`) |
@@ -67,42 +69,32 @@ bulk-touched. Control those one at a time, by name.
 Modules in `brain/` are flat and import each other flatly (`import config`, `import records_store`)
 because the service runs with `WorkingDirectory=brain`. Keep it that way.
 
-## Design invariants — do not violate these without saying so out loud
+## Design invariants: crossing one requires a human operator decision
 
 1. **Deterministic work does not go to the model.** A chore being due, a threshold being crossed,
-   the trash going out Tuesday — those are timers, rows, and records. The LLM is for judgment and
+   the trash going out Tuesday: those are timers, rows, and records. The LLM is for judgment and
    conversation only. If a change would hand scheduling, counting, or thresholding to the model,
-   stop and say so. This is the thesis of the project, not a preference.
+   stop and request a human operator decision. This is the thesis of the project, not a preference.
 2. **There is no shell tool, deliberately.** The brain can act in the house but cannot run
-   arbitrary commands. Do not add one.
-3. **The brain is unauthenticated, so the network boundary is the access control.** It binds to a
-   private address — never `0.0.0.0`, never a LAN or docker-bridge interface.
+   arbitrary commands. Do not add one without a human operator decision.
+3. **The brain has no application authentication of its own; Tailscale is the network
+   authentication boundary.** It binds to a private address and is never exposed publicly. The
+   phone connection is a superuser path and must remain behind that boundary.
 4. **The note-taker proposes, it does not write.** Durable facts land in an inbox for approval.
-   Keep that gate.
-5. **Nothing phones home.** No cloud service, no third-party API in the hot path. One
-   sanctioned exception: the `weather` tool calls Open-Meteo and `api.weather.gov`, both
-   keyless and account-free, sending only a lat/lon. A forecast cannot be computed locally.
-   A second, decided 2026-10-14: the nightly feed's fixed queries through SearXNG and plain
-   GETs of the result pages, off the hot path (SECURITY.md, "The feed fetcher").
-   A third, decided 2026-10-30 and temporary: pilot problem reports, one flagged turn at a
-   time, sent as a file by the person, never by the brain, and deleted before any install
-   outside the pilot (SECURITY.md, "Pilot problem reports").
-   A fourth, decided 2026-10-30: phone notifications through Apple's push service, saying
-   only that something is waiting, never what (SECURITY.md, "Phone notifications").
-   A fifth, decided 2026-11-16, recording what the `search` tool has always done: queries
-   through the house's own SearXNG to its upstream engines, and plain GETs of public pages,
-   including a link a person pastes into chat, read once by code (SECURITY.md, "A link a
-   person pastes").
-   Anything beyond those needs a decision, not a commit.
+   Keep that gate; changing it requires a human operator decision.
+5. **Outbound network calls are feature-specific operator decisions.** The model cannot add a new
+   external destination on its own. `SECURITY.md` is the detailed reference for approved
+   connections and their constraints. Crossing this policy requires a human operator decision.
 
 ## This repo is public
 
 `github.com/thefullnacho/hestia`. Several paths are gitignored **on purpose**, and their content
 must never be moved, quoted, or summarized into a tracked file: `secrets/`, `.env`, `memory/*`,
 `data/`, `deploy/media/slskd.env`, `deploy/glance/glance.env`, and the operator's personal
-working documents. The ignore rules are the authority, not this list. Treat any untracked path
-as private by default: if git does not track it, do not copy it into something git does, and do
-not name it in a tracked file either.
+working documents. The ignore rules are the authority, not this list. Treat ignored or sensitive
+untracked paths as private by default: do not copy their contents into tracked files or name them
+in tracked documentation without a human operator decision. Ordinary untracked source files are
+not covered by this rule.
 
 The matching `*.example` templates **are** tracked deliberately. When adding config, add the real
 file to `.gitignore` and commit an example alongside it.

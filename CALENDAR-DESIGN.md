@@ -4,9 +4,9 @@ Status: designed 2026-12-07, built 2026-12-07 (rollout step 1). Not yet deployed
 
 ## The idea
 
-Today's `calendar` tool is a window onto Home Assistant's Local Calendar. That was right for the
-operator's house, where HA already runs. It is wrong for a pilot box: most have no Home
-Assistant, so the calendar tool there does nothing. And a busy household needs more than HA's
+The original `calendar` tool was a window onto Home Assistant's Local Calendar. That was right
+for the operator's house, where HA already runs. It was wrong for a pilot box: most have no Home
+Assistant, so the calendar tool there did nothing. A busy household also needs more than HA's
 calendar gives the brain: events tied to people, changes to one occurrence of a repeating event,
 and reminders that reach the right phones.
 
@@ -25,8 +25,8 @@ the organizing. It is everyone else keeping up, and the small recurring things n
 - **Code owns every date** (invariant 1). The model never does date math, never expands a repeat,
   never decides who gets reminded. It names the action and passes the person's words verbatim;
   `tools.reminder.parse_when` and this store do the rest, and the reply echoes the resolved date.
-- **Nothing leaves the house** (invariant 5). No sync with iCloud or Google. Getting a family's
-  existing calendar in is a one-time file import, not a live connection.
+- **No live calendar sync.** No sync with iCloud or Google. Getting a family's existing calendar
+  in is a one-time file import, not a live connection.
 - **Household-visible.** The calendar passes the scope test (shared, deterministic, everyone may
   see it). Private events would need per-person privacy, which Hestia does not have. Out of scope.
 
@@ -121,10 +121,10 @@ calendar is history, not a sync partner.
 
 ## Home Assistant
 
-On a box with HA, the store is still the calendar. HA can show it by subscribing to the house
+On a box with HA, Hestia's store is the calendar. HA can show it by subscribing to the house
 feed (HA's remote calendar integration reads an `.ics` URL). A one-time import of HA's Local
-Calendar brings the operator's existing events over. The HA-backed code in `tools/calendar.py`
-goes once the import has run.
+Calendar brings the operator's existing events over. The HA-backed implementation has been
+replaced by `calendar_store.py`; HA is only an import source or a feed subscriber.
 
 ## MCP
 
