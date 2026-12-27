@@ -204,7 +204,8 @@ brain/
   records_store.py / memory_store.py   # SQLite entities+events / markdown soft facts
   note_taker.py   # background "gets smarter over time" extractor
   review_notes.py # CLI to review + promote the note-taker's proposals
-  tools/          # home, media, memory, records, recipe, reminder, search, status, weather (+ skill router)
+  tools/          # 15 scoped tools: calendar, doc, goals, home, inventory, library, media, memory,
+                  # records, recipe, reminder, search, shopping, status, weather (+ skill router)
   tests/          # pytest: stores, dispatch, note-taker (run: uv run --project brain pytest)
   pyproject.toml  # deps + dev (pytest) + pytest config (uv-managed, isolated venv)
 ```

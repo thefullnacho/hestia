@@ -7,6 +7,16 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-27 - Tool inventory documentation corrected
+
+The brain registry has 15 model-facing tools: `calendar`, `doc`, `goals`, `home`, `inventory`,
+`library`, `media`, `memory`, `records`, `recipe`, `reminder`, `search`, `shopping`, `status`,
+and `weather`. Updated the tool lists in `README.md` and `SECURITY.md`. `skill.py`
+remains a deterministic router, and `recipe_review` remains MCP-only. The historical phone-render
+benchmark result was left unchanged. Documentation only; no code behavior changed.
+
+---
+
 ## 2026-12-20 - Reminder times and retry receipts
 
 The shared reminder and calendar parser accepts a daypart followed by an explicit clock, including “tomorrow morning at 8:30 am”. A successful reminder retry in the next model step clears the preceding time error for the same named reminder. Separate labels, unnamed timers and calls in the same batch retain their errors.
