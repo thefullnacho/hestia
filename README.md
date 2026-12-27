@@ -328,6 +328,13 @@ A service logged in the due year (including an early check) satisfies that year'
 the next annual date does not move. Usage and photo logs never count as maintenance.
 The briefing, records tool, and maintenance dashboard share this calculation.
 
+Pause the reminders of anything on a schedule by saying so: "I pulled the ACs out, pause their
+maintenance", "pause the furnace maintenance until May", and later "the ACs are back in". Code
+matches the name to the assets (a plural means all of them, "the AC" with three of them gets a
+question) and reads the date. A paused asset leaves the briefing, the board, Today and "what's
+due", and is listed as paused on Today and Status and in "what's due" so it is not forgotten.
+A pause is not a service: when it ends, whatever came due meanwhile is due.
+
 For multiple fixed dates per year, use `service_dates: ["01-04", "06-01"]` and
 `service_schedule_start: "YYYY-MM-DD"`. Each occurrence requires service on or after
 its due date; completing one does not clear the next. The start date avoids

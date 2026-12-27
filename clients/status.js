@@ -33,6 +33,7 @@
       h += maint.count > 0
         ? (maint.assets || []).map(a => pill('warn', a.name, a.reason || (a.days_since != null ? a.days_since + 'd overdue' : 'due'))).join('')
         : pill('up', 'All assets current');
+      h += (maint.paused || []).map(p => pill('', p.name, p.until ? 'paused until ' + p.until : 'paused')).join('');
       h += '</div></div>';
     }
 

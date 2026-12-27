@@ -7,7 +7,7 @@ import re
 
 MUTATIONS = {
     'home': {'turn_on', 'turn_off', 'toggle'},
-    'records': {'remember', 'log', 'birth', 'harvest', 'relate'},
+    'records': {'remember', 'log', 'birth', 'harvest', 'relate', 'pause', 'resume'},
     'memory': {'write'}, 'recipe': {'save', 'import_url'}, 'media': {'add'},
     'reminder': {'create', 'cancel'}, 'shopping': {'add', 'remove', 'clear'},
     'calendar': {'add', 'change', 'cancel', 'undo', 'add_person', 'follow'}, 'goals': {'propose', 'done'},
@@ -20,6 +20,7 @@ REQUIRED = {
     ('records', 'remember'): ('name', 'kind'), ('records', 'birth'): ('name',),
     ('records', 'harvest'): ('bed', 'crop', 'qty'), ('records', 'entity'): ('name',),
     ('records', 'relate'): ('name', 'rel', 'to'),
+    ('records', 'pause'): ('name',), ('records', 'resume'): ('name',),
     ('memory', 'write'): ('content',), ('memory', 'recall'): ('content',),
     ('recipe', 'save'): ('name', 'content'), ('recipe', 'lookup'): ('name',), ('recipe', 'import_url'): ('url',),
     ('reminder', 'create'): ('when',), ('reminder', 'cancel'): ('id',),
@@ -128,7 +129,8 @@ def receipt(name, args, text, outcome='ok', operation_id=''):
         return ToolResult('failed' if failed else 'succeeded', text, operation_id,
                           'backend_error' if failed else '', failed)
     success = {
-        'records': ('Remembered ', 'Logged ', 'Recorded puppy ', 'Linked '),
+        'records': ('Remembered ', 'Logged ', 'Recorded puppy ', 'Linked ',
+                    'Paused ', 'Resumed ', 'Already '),
         'memory': ('Remembered ',), 'recipe': ('Drafted ',),
         'reminder': ('Reminder #', 'Reminder cancelled.'),
         'shopping': ('Added to ', 'Already on it:', 'Took off ', 'Cleared '),
@@ -150,6 +152,10 @@ def receipt(name, args, text, outcome='ok', operation_id=''):
                                                "Couldn't undo", 'Error', 'What should', 'Only the time',
                                                'The repeat ', 'Who should', 'Whose events')) or (
             name == 'calendar' and re.match(r"^.{1,120} (?:repeats \(|has nothing coming up)", text)):
+        return ToolResult('failed', text, operation_id, 'invalid_target_or_time')
+    if (name == 'records' and args.get('action') in ('pause', 'resume')
+            and text.startswith(('Which one', 'Not found', "Error: couldn't read", 'Error: pause', 'Error: resume'))):
+        # The name and the end date are both settled before the one write.
         return ToolResult('failed', text, operation_id, 'invalid_target_or_time')
     if name == 'goals' and text.startswith(('Error', 'No open goal step', 'Which step')):
         return ToolResult('failed', text, operation_id, 'invalid_target_or_time')
