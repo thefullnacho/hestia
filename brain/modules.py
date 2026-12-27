@@ -57,6 +57,8 @@ MODULES: dict[str, dict] = {
                "tools": {"search"}, "skills": set(), "today": set(), "routers": set()},
     "identify": {"label": "Identify a plant from photos",
                  "tools": set(), "skills": set(), "today": set(), "routers": set()},
+    "attention": {"label": "Place tags: the one open thing to do where you are",
+                  "tools": set(), "skills": set(), "today": set(), "routers": set()},
 }
 
 
@@ -69,6 +71,7 @@ PATHS: dict[str, str] = {
     "/whelp": "animals",
     "/nfc": "records", "/maintenance/due": "records", "/ingest/photo": "records",
     "/clips": "records", "/api/clips": "records",
+    "/here": "attention",
     "/identify": "identify", "/v1/identify": "identify",
     "/v1/feed": "library", "/v1/phone/library": "library", "/api/docs": "library",
     "/v1/phone/receipts": "inventory", "/api/inventory": "inventory",

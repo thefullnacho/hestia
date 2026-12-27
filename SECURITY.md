@@ -170,6 +170,10 @@ applies: the socket is on the brain's private address like everything else.
 - The **NFC capture endpoints** (`GET /nfc`, `POST /nfc/log`) require a `token` query/form param
   matching `NFC_TOKEN`. This path deliberately bypasses the model entirely — see `brain/nfc.py` —
   so a scanned tag's write can't be silently swallowed the way a chat-agent tool call can be.
+- The **place tag endpoints** (`GET /here`, `POST /here/answer`) use the same `NFC_TOKEN`. A tap
+  shows one open item, sends nothing, and stores the time, the place, the item and the answer in
+  `hestia.db` (`brain/here.py`). That log is a record of where someone was when they tapped; only
+  a deliberate tap writes to it.
 - The **species ID endpoints** (`/identify`, `/identify/review`, `POST /v1/identify`) take no
   token, like `/app`. Photos are classified on CPU by the forager_ml models and nothing leaves the
   box. The page keeps each identification as a sighting (photos re-encoded with EXIF, and so GPS,
