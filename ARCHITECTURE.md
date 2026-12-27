@@ -79,8 +79,9 @@ Defaults (all up for debate, see Open Decisions):
 - **Dell Micro** runs the light, always-on appliances: Plex (Quick Sync transcode
   is its superpower), the media-automation stack, and Home Assistant (HA is light;
   it points at the GPU box's Whisper/TTS/brain over the network).
-- **Tailscale** stitches phone + laptop + both boxes into one private network.
-  Nothing is exposed to the public internet.
+- **Tailscale** stitches phone + laptop + both boxes into one private network and provides the
+  network authentication boundary. The brain is not publicly exposed; approved features may make
+  outbound connections as documented in `SECURITY.md`.
 
 ---
 
@@ -188,8 +189,8 @@ earns its place as the hub.
    tomorrow it can recall it. Alexa can't.
 2. **On the train, phone only:** voice-to-text into the PWA over Tailscale → **Hestia**
    (same brain, same memory) → answers, or kicks off a `media` download to be ready at home.
-3. **At the desk, deep work:** terminal CLI → **Hestia** → `bash` on either box, with
-   full context of what you've been doing. Same brain as the kitchen and the train.
+3. **At the desk, deep work:** terminal CLI → **Hestia** → approved scoped tools on either box,
+   with full context of what you've been doing. Same brain as the kitchen and the train.
 
 One brain answered all three. That's the whole point.
 

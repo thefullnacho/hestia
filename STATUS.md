@@ -7,6 +7,22 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-27 - Tool inventory documentation corrected
+
+The brain registry has 15 model-facing tools: `calendar`, `doc`, `goals`, `home`, `inventory`,
+`library`, `media`, `memory`, `records`, `recipe`, `reminder`, `search`, `shopping`, `status`,
+and `weather`. Updated the tool lists in `README.md` and `SECURITY.md`. `skill.py`
+remains a deterministic router, and `recipe_review` remains MCP-only. The historical phone-render
+benchmark result was left unchanged. Documentation only; no code behavior changed.
+
+---
+
+## 2026-12-20 - Reminder times and retry receipts
+
+The shared reminder and calendar parser accepts a daypart followed by an explicit clock, including “tomorrow morning at 8:30 am”. A successful reminder retry in the next model step clears the preceding time error for the same named reminder. Separate labels, unnamed timers and calls in the same batch retain their errors.
+
+---
+
 ## 2026-11-27 - Gemma 4 harness pass: unified num_ctx, trimmed prompt, and split sampling
 
 On `main` (`a0881d8`..`26163e9`) and deployed on `gemma4:12b`: unified resident `num_ctx` (32768) across `note_taker`, `feed`, and `journal` to stop Ollama reloads, cut `SYSTEM_PROMPT` from 10 KB to 4.6 KB with the clock at the tail and an explicit untrusted-data fence on pasted links (-30% prompt tokens, `eval_injection` planted-write attempts 3/18 to 0/18), and split chat sampling (`0.0` scoped tools / `0.6` synthesis and open chat: `eval_heldout` 126/126, `eval_docs` 20/20, `eval_keymatch` 100%, full `pytest` green).

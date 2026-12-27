@@ -5,10 +5,11 @@ so its security model is about **where you run it**, not just the code.
 
 ## Trust model — the one thing that matters
 
-**The brain has no authentication of its own.** It is designed to sit on a private network
-(Tailscale tailnet or LAN) and trusts anything that can reach its port. Whoever can talk to the
-brain can ask it to do anything its tools allow — including **controlling your Home Assistant
-devices** (lights, switches, anything you've exposed) via your HA token.
+**The brain has no application authentication of its own.** Tailscale is the network
+authentication boundary. It is designed to sit on a private tailnet and trusts anything that can
+reach its port. Whoever can talk to the brain can ask it to do anything its tools allow, including
+**controlling your Home Assistant devices** (lights, switches, anything you've exposed) via your
+HA token.
 
 So:
 
@@ -26,8 +27,9 @@ So:
 
 **There is no shell / `bash` tool, by design.** An unauthenticated brain with arbitrary shell
 access would be a far bigger liability than a denylist could contain, so the production toolset is
-eleven scoped, non-arbitrary tools (`calendar, home, media, memory, records, recipe, reminder,
-search, shopping, status, weather`) and nothing that runs free-form commands. The standing rule in
+fifteen scoped, non-arbitrary tools (`calendar, doc, goals, home, inventory, library, media, memory,
+records, recipe, reminder, search, shopping, status, weather`) and nothing that runs free-form
+commands. The standing rule in
 `brain/tools/__init__.py` is: **do not reintroduce a general shell tool.** If you fork and add one,
 you own that risk — and you should not run that fork anywhere reachable by an untrusted network.
 
@@ -86,7 +88,8 @@ then every call that changes something is written to an audit log first and refu
 cannot be written. It offers only the tools named in its `READ_ONLY` table (default deny, with
 `search` and any shell left out), and a test fails when a tool is added to the brain without
 deciding whether the operator gets it. What the operator's chat reads goes wherever that chat
-goes, which is an operator-side choice; the brain itself still calls nothing outside the house.
+goes, which is an operator-side choice; the brain's outbound connections follow the approved
+feature policy above.
 
 **A household member can have their own MCP window, and it can do one thing the brain can't.**
 (2026-10-31.) The same server, registered in that person's Claude Desktop and started over SSH on
@@ -149,13 +152,13 @@ token can register one; it is kept in `hestia.db` (`phone_push`), and Apple's "U
 `deploy/push.env.example`); without it a ping is a logged dry run. Threshold watchers and Home
 Assistant's notify path do not use this.
 
-**The phone's socket is the one part of the brain that takes a token.** (Built 2026-11-04,
-`brain/phone.py`.) Whatever answers on `/v1/model/socket` sees every prompt, so the household's
-memory and records, and writes every tool call. A device token, printed once at setup and stored
-on the box only as a SHA-256 hash, is required to connect, to fetch the model file, and to read the reminders a phone schedules
-(`/v1/phone/reminders`, their full text, filtered to the person the device is tied to). A
-connection with an unknown token is closed before anything is sent. The network boundary still
-applies: the socket is on the brain's private address like everything else.
+**The phone socket is a superuser path.** (Built 2026-11-04, `brain/phone.py`.) Whatever answers
+on `/v1/model/socket` sees every prompt, the household's memory and records, and can issue every
+tool call. Tailscale is the network authentication boundary. A device token, printed once at
+setup and stored on the box only as a SHA-256 hash, is an additional socket control required to
+connect, fetch the model file, and read the reminders a phone schedules (`/v1/phone/reminders`,
+their full text, filtered to the person the device is tied to). A connection with an unknown
+token is closed before anything is sent. The socket remains on the brain's private address.
 
 ## Tokens & secrets
 
