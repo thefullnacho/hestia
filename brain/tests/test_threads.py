@@ -230,4 +230,34 @@ def test_phrases_are_deterministic():
     assert phrase("weather", {}) == "Checking the weather…"
     assert phrase("shopping", {"action": "add"}) == "Adding to the shopping list…"
     assert phrase("records", {"action": "nonsense"}) == "Looking through the records…"
+    assert phrase("memory", {"op": "write"}) == "Making a note to remember…"
+    assert phrase("memory", {"op": "recall"}) == "Checking what I remember…"
+    assert phrase("search", {"action": "fetch"}) == "Reading a web page…"
     assert phrase("mystery", None) == "Working on it…"
+
+
+def test_every_tool_has_its_own_phrase():
+    """The library and doc tools once showed as "Working on it…", so the app never said they ran."""
+    from tool_phrases import phrase
+    generic = [s["function"]["name"] for s in tools.SCHEMAS
+               if phrase(s["function"]["name"], {}) == "Working on it…"]
+    assert generic == []
+
+
+def test_a_multi_tool_turn_announces_every_call_in_order(brain, monkeypatch):
+    monkeypatch.setattr(tools, "dispatch", lambda name, args: "Some result.")
+    calls = [("library", {"query": "canning beans"}),
+             ("search", {"action": "search", "query": "canning beans"}),
+             ("doc", {"action": "propose", "kind": "guide", "title": "Beans", "body": "Differences."})]
+    replies = [{"tool_calls": [{"function": {"name": n, "arguments": a}}]} for n, a in calls]
+    replies.append({"content": "The draft is waiting on Today."})
+
+    async def chat(*_):
+        return replies.pop(0)
+    monkeypatch.setattr(backend, "ollama_chat", chat)
+    r, = _call(("POST", "/v1/chat/completions", {"json": {
+        "stream": True, "hestia_events": True, "messages": [{"role": "user", "content":
+            "Look up canning beans in the library, search the web to verify it, "
+            "then create a document with the differences"}]}}))
+    assert [c["status"] for c in _sse(r.text) if c.get("object") == "hestia.status"] == [
+        "Looking in the library…", "Searching the web…", "Drafting the document…"]

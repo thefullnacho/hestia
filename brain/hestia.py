@@ -51,6 +51,7 @@ import memory_store  # noqa: E402
 import identify  # noqa: E402
 import sightings_store  # noqa: E402
 import nfc  # noqa: E402
+import here  # noqa: E402
 import whelp_form  # noqa: E402
 import capabilities  # noqa: E402
 import modules  # noqa: E402
@@ -962,8 +963,7 @@ async def maintenance_due():
     """Assets whose service interval has lapsed, as JSON — the same records_store.due_assets()
     the `records due` chat action formats for speech, so the dashboard and the spoken answer
     can never disagree (same move as /status vs. the `status` tool)."""
-    rows = await asyncio.to_thread(records_store.due_assets)
-    return JSONResponse({"count": len(rows), "assets": rows})
+    return JSONResponse(await asyncio.to_thread(_today_maintenance))
 
 
 @app.get("/board.png")
@@ -1028,7 +1028,7 @@ def _today_calendar(now: _dt.datetime) -> dict:
 
 def _today_maintenance() -> dict:
     rows = records_store.due_assets()
-    return {"count": len(rows), "assets": rows}
+    return {"count": len(rows), "assets": rows, "paused": records_store.paused_assets()}
 
 
 def _today_goals() -> dict:
@@ -1056,7 +1056,7 @@ async def today():
      "shopping":    {"items": ["milk", ...]},                           open items only
      "calendar":    {"events": [{"summary", "start", "end", "all_day", "location", "calendar"}]},
      "queue":       board.snapshot(), the same object /queue.json serves,
-     "maintenance": {"count", "assets"}, the same object /maintenance/due serves,
+     "maintenance": {"count", "assets", "paused"}, the same object /maintenance/due serves,
      "goals":       {"active": [{"id","title","done","total","next"}], "overdue", "today", "drafts"}}"""
     now = _dt.datetime.now()
     sections = {
@@ -1686,6 +1686,26 @@ async def nfc_log(request: Request):
             nfc.log_use_tag, subject, str(form.get("minutes") or ""), str(form.get("note") or ""))
     else:
         body, status = nfc.error_page(f"Unknown kind '{kind}'.", "400"), 400
+    return HTMLResponse(body, status_code=status)
+
+
+# --- Place tags (no model in the path, see here.py) -------------------------------------
+@app.get("/here")
+async def here_tap(token: str = "", p: str = ""):
+    """The one open item for the place a tag sits at. Sends nothing; a tap is the only trigger."""
+    if not NFC_TOKEN or token != NFC_TOKEN:
+        return HTMLResponse(nfc.bad_token_page(), status_code=401)
+    body, status = await asyncio.to_thread(here.tap_page, p, token)
+    return HTMLResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/here/answer")
+async def here_answer(request: Request):
+    form = await request.form()
+    if not NFC_TOKEN or str(form.get("token") or "") != NFC_TOKEN:
+        return HTMLResponse(nfc.bad_token_page(), status_code=401)
+    body, status = await asyncio.to_thread(here.answer_page, str(form.get("tap") or ""),
+                                           str(form.get("answer") or ""))
     return HTMLResponse(body, status_code=status)
 
 
