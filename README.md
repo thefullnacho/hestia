@@ -6,6 +6,25 @@ same brain. The brain and its data stay on your own machines by default. Tailsca
 authentication boundary. Approved features may make outbound connections, as documented in
 [SECURITY.md](SECURITY.md).
 
+## Principles
+
+**Own your context.** Keep your household's records, plans and approved memories
+on hardware you control. Changing agents should never mean teaching a new one
+your household's history from scratch.
+
+**Choose your intelligence.** Use the local brain by default, or connect an agent
+that uses a local model, a cloud service or both. You choose what to share. A
+cloud-connected agent can send the records it reads to its provider.
+
+**Extend your system.** Connect Home Assistant, add a greenhouse sensor or build
+a new interface for your workshop. You should be able to do that without waiting
+for someone else to put it on a roadmap.
+
+[How the household backend can serve different agents](BACKEND.md) covers what
+works today and where the built-in agent still owns household rules.
+
+## How Hestia works today
+
 **The idea it's built on.** Most "AI for the home" points the model at the things it's *worst*
 at: remembering a schedule, watching a threshold, firing a reminder at the right minute. Hestia
 does the opposite. Anything deterministic — a chore is due, the soil is dry, the trash goes out

@@ -7,6 +7,11 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-27 - Household backend principles
+
+Recorded [three principles](README.md#principles) and [the runtime independence review](BACKEND.md).
+The proposed first step is a scoped reminder read shared by chat and MCP. Documentation only.
+
 ## 2026-12-27 - Remote main merged and full suite verified
 
 Fetched new commits from `origin/main`, merged them into local `main`, and ran the full Python

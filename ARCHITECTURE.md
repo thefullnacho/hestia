@@ -1,5 +1,8 @@
 # Hestia — a home + work intelligence
 
+For the current direction, see [the principles](README.md#principles) and
+[the household backend design](BACKEND.md).
+
 *Historical working sketch. Current runtime invariants are in `CLAUDE.md`; current
 agent-loop behavior and evaluation procedures are in `HARNESS.md`. References below
 to a shell tool and unaudited memory writes describe abandoned plans.*

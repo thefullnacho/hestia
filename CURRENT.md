@@ -9,6 +9,10 @@ state run on your own machines by default. Tailscale is the network authenticati
 the brain is not publicly exposed. Approved features may make outbound connections as documented
 in `SECURITY.md`.
 
+[Principles](README.md#principles) and [backend direction](BACKEND.md) describe how
+household context should survive a change of agent. The first proposed change is
+a shared reminder read with explicit visibility rules. No migration is in flight.
+
 ## Current state
 
 - The household calendar is implemented in Hestia's own store (`brain/calendar_store.py`); Home
@@ -19,13 +23,6 @@ in `SECURITY.md`.
   socket control.
 - Crossing a design invariant requires a human operator decision. Ignored or sensitive untracked
   paths remain private by default.
-
-## Repository state
-
-- Current branch: `main`; it contains the feature branch and the newly fetched `origin/main`.
-- The handover review found uncommitted edits in `CURRENT.md` and `STATUS.md`; they are included
-  in the documentation commits on `main`.
-- The full Python suite passed: 1359 tests.
 
 ## In flight
 
