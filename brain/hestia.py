@@ -53,6 +53,7 @@ import sightings_store  # noqa: E402
 import nfc  # noqa: E402
 import whelp_form  # noqa: E402
 import capabilities  # noqa: E402
+import modules  # noqa: E402
 import board  # noqa: E402
 import note_taker  # noqa: E402
 import records_store  # noqa: E402
@@ -64,6 +65,7 @@ import recipe_drafts  # noqa: E402
 import receipts  # noqa: E402
 import receipts_api  # noqa: E402
 import docs_api  # noqa: E402
+import calendar_api  # noqa: E402
 import library_store  # noqa: E402
 import goals_store  # noqa: E402
 import review_notes  # noqa: E402
@@ -179,6 +181,16 @@ PIPER_ADDR = _hostport("HESTIA_PIPER", "127.0.0.1:10200")      # wyoming-piper (
 STT_RATE = 16000  # faster-whisper wants 16 kHz mono s16le; ffmpeg resamples whatever the browser sends
 
 app = FastAPI(title="Hestia", version="0.4-phase4")
+
+
+@app.middleware("http")
+async def _module_gate(request: Request, call_next):
+    """A page whose module this box has not turned on (modules.PATHS) is not there: 404, the
+    same answer as a path that never existed. The operator's queue, litter forms and tags live
+    only on a box that runs those modules."""
+    if not modules.path_on(request.url.path):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return await call_next(request)
 
 
 @app.on_event("startup")
@@ -1055,6 +1067,8 @@ async def today():
         "maintenance": _today_maintenance,
         "goals": _today_goals,
     }
+    # Only the sections whose module this box has on (modules.py); the app draws what it gets.
+    sections = {name: fn for name, fn in sections.items() if modules.today_on(name)}
 
     async def run(name, fn):
         try:
@@ -1072,6 +1086,8 @@ async def today():
 async def health():
     off = capabilities.unavailable_tools()
     common = {"tools": [s["function"]["name"] for s in tools.SCHEMAS if s["function"]["name"] not in off],
+              # The app shows only these modules' menu entries and Today cards (core.js).
+              "modules": sorted(modules.enabled()),
               "memory_records": len(list(memory_store.MEMORY_DIR.glob("*.md"))) if memory_store.MEMORY_DIR.exists() else 0}
     if backend.BACKEND == "phone":
         # The brain is up with no phone attached: facts, reminders and the stores still answer,
@@ -1085,7 +1101,8 @@ async def health():
         r = await backend.client.get("/api/tags")
         names = [m["name"] for m in r.json().get("models", [])]
     except Exception as e:  # noqa: BLE001
-        return JSONResponse(status_code=503, content={"status": "down", "ollama": "unreachable", "error": str(e)})
+        return JSONResponse(status_code=503, content={"status": "down", "ollama": "unreachable", "error": str(e),
+                                                              "modules": common["modules"]})
     base = MODEL.split(":")[0]
     return {"status": "ok" if any(n.split(":")[0] == base for n in names) else "degraded",
             "backend": "ollama", "ollama": "up", "model": MODEL, **common}
@@ -1930,8 +1947,15 @@ async def _organize_recipe_source(source: str) -> dict:
             return {**{k:proposal[k] for k in ('name','servings')},'aliases':'','content':content,'method':'model-organized source'}
 
 
-app.include_router(recipe_review.router(_organize_recipe_source))
-app.include_router(goals_api.router())
+# Each module's API is mounted only on a box that has the module on (modules.py).
+if modules.router_on("recipes"):
+    app.include_router(recipe_review.router(_organize_recipe_source))
+if modules.router_on("goals"):
+    app.include_router(goals_api.router())
 app.include_router(memory_api.router())
-app.include_router(receipts_api.router())
-app.include_router(docs_api.router())
+if modules.router_on("receipts"):
+    app.include_router(receipts_api.router())
+if modules.router_on("docs"):
+    app.include_router(docs_api.router())
+if modules.router_on("calendar"):
+    app.include_router(calendar_api.router())

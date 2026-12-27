@@ -243,6 +243,11 @@ served by `GET /app/{name}` and cached network-first by the service worker. No b
 - **Today** reads `GET /today` and never calls the model: reminders, calendar, the queue's
   home and chore columns, maintenance due, the shopping list, and goal steps overdue, due
   today or next up. Each section fails on its own.
+- **Calendar** reads `GET /api/calendar` (a week, optionally one person's) and never calls the
+  model. Add, edit (this date, this and later, or every time), cancel and delete are by hand,
+  through `calendar_api.py` behind its own header, same-origin and JSON guard; each lands in the
+  calendar's history as `app`, and the last change shows with an Undo button. Delete is the
+  only hard delete anywhere in the calendar (CALENDAR-DESIGN.md).
 - **Goals** reads `GET /api/goals`. Drafts the model proposed are editable cards with
   Approve and Discard; active goals list their steps with a tap-to-tick box (tap again to
   undo). No model is involved in anything on this page (see "Household goals" below).

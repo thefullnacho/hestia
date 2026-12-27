@@ -18,7 +18,9 @@ _PLAIN = {
 _ACTIONS = {
     "shopping": {"add": "Adding to the shopping list…", "remove": "Taking it off the shopping list…",
                  "clear": "Clearing the shopping list…", "": "Reading the shopping list…"},
-    "calendar": {"add": "Adding it to the calendar…", "": "Checking the calendar…"},
+    "calendar": {"add": "Adding it to the calendar…", "change": "Changing the calendar…",
+                 "cancel": "Cancelling it on the calendar…", "undo": "Undoing that calendar change…",
+                 "add_person": "Adding them to the calendar…", "": "Checking the calendar…"},
     "reminder": {"create": "Setting a reminder…", "cancel": "Cancelling the reminder…",
                  "": "Checking your reminders…"},
     "records": {"remember": "Writing that down…", "log": "Logging it…", "birth": "Recording the birth…",

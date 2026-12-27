@@ -24,7 +24,7 @@ BACKUP_LABEL="HESTIA-BACKUP"
 BACKUP_MNT="/mnt/hestia-backup"
 PORT=8730
 
-TZ_WANT="" LAT="" LON="" TAILNET="" ALLOW_SD=0 DRY=0
+TZ_WANT="" LAT="" LON="" TAILNET="" MODULES="" ALLOW_SD=0 DRY=0
 PHONES=()
 
 usage() {
@@ -37,6 +37,9 @@ Options:
   --tailnet NAME   the household's tailnet, as Tailscale names it; setup stops until it matches,
                    so the box never ends up on the operator's tailnet by mistake
   --phone NAME     mint a device token for a household phone (repeatable); printed once
+  --modules LIST   the features this household turns on beyond the core, comma separated
+                   (brain/modules.py), e.g. "calendar" or "calendar,recipes,goals"; "all" for
+                   everything, which is also what a box gets until a run names a list
   --allow-sd       run from an SD card anyway (testing only: SQLite writes all day wear it out)
   --dry-run        say what would be done, change nothing
 EOF
@@ -44,7 +47,7 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --tz|--lat|--lon|--tailnet|--phone)
+    --tz|--lat|--lon|--tailnet|--phone|--modules)
       [ $# -ge 2 ] || { echo "$1 needs a value" >&2; usage >&2; exit 2; } ;;
   esac
   case "$1" in
@@ -53,6 +56,7 @@ while [ $# -gt 0 ]; do
     --lon) LON="$2"; shift 2 ;;
     --tailnet) TAILNET="$2"; shift 2 ;;
     --phone) PHONES+=("$2"); shift 2 ;;
+    --modules) MODULES="$2"; shift 2 ;;
     --allow-sd) ALLOW_SD=1; shift ;;
     --dry-run) DRY=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -189,6 +193,19 @@ run mkdir -p "$UNITS/hestia-brain.service.d" "$UNITS/hestia-ollama.service.d" "$
 prev="$UNITS/hestia-brain.service.d/pilot.conf"
 [ -n "$LAT" ] || LAT=$(sed -n 's/^Environment=HESTIA_LAT=//p' "$prev" 2>/dev/null || true)
 [ -n "$LON" ] || LON=$(sed -n 's/^Environment=HESTIA_LON=//p' "$prev" 2>/dev/null || true)
+[ -n "$MODULES" ] || MODULES=$(sed -n 's/^Environment=HESTIA_MODULES=//p' "$prev" 2>/dev/null || true)
+case "$MODULES" in *[!a-z,_]*) die "--modules takes names like calendar,recipes (see brain/modules.py)" ;; esac
+if [ -n "$MODULES" ] && [ "$MODULES" != all ]; then
+  # Names are checked against brain/modules.py, so a typo stops here instead of quietly
+  # giving the household a core-only box.
+  known=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import modules; print(" ".join(sorted(modules.MODULES)))' "$REPO/brain") \
+    || die "could not read the module list from $REPO/brain/modules.py"
+  for m in ${MODULES//,/ }; do
+    case " $known " in *" $m "*) ;; *) die "no module named '$m'; the modules are: $known" ;; esac
+  done
+fi
+if [ -n "$MODULES" ] && [ "$MODULES" != all ]; then ok "modules on: core, $MODULES"
+else todo "every module is on; give --modules (e.g. --modules calendar) to show this household only what it uses"; fi
 [ -n "$LAT" ] && [ -n "$LON" ] \
   || todo "no --lat/--lon: the weather tool and frost warnings have no location until a rerun gives them"
 units_sum() { { cat "$UNITS/hestia-brain.service" "$prev" 2>/dev/null || true; } | sha256sum; }   # none yet on a first run
@@ -208,6 +225,7 @@ if [ "$DRY" = 0 ]; then
     echo "Environment=UV_NO_SYNC=1"
     [ -z "$LAT" ] || echo "Environment=HESTIA_LAT=$LAT"
     [ -z "$LON" ] || echo "Environment=HESTIA_LON=$LON"
+    [ -z "$MODULES" ] || echo "Environment=HESTIA_MODULES=$MODULES"
   } > "$UNITS/hestia-brain.service.d/pilot.conf"
   {
     echo "# Written by deploy/pilot/setup.sh: CPU only, EmbeddingGemma stays loaded (about 0.6 GB)."

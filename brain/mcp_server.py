@@ -41,6 +41,7 @@ import sys
 from pathlib import Path
 
 import config  # puts brain/ on sys.path + owns paths
+import modules
 import tools
 from tool_contract import validate
 
@@ -52,7 +53,7 @@ AUDIT = Path(os.environ.get("HESTIA_MCP_AUDIT") or config.DATA_DIR / "mcp_audit.
 # only ever reads. A registry tool absent from this table and from EXCLUDED fails the test that
 # guards it, so adding a tool to the brain forces a decision about whether the operator gets it.
 READ_ONLY: dict[str, tuple[str, tuple[str, ...]] | None] = {
-    "calendar": ("action", ("show",)),
+    "calendar": ("action", ("show", "find", "people", "schedules")),
     "doc": ("action", ()),   # only proposes; with writes off it is not offered at all
     "goals": ("action", ("list", "show")),
     "home": ("action", ("get_state",)),
@@ -100,6 +101,10 @@ def _exposed() -> list[dict]:
     for schema in [*tools.SCHEMAS, *MCP_ONLY.values()]:
         name = schema["function"]["name"]
         if name not in GATES:
+            continue
+        # A tool whose module this box has turned off (modules.py) is not listed; recipe_review
+        # belongs to recipes.
+        if not modules.tool_on("recipe" if name == "recipe_review" else name):
             continue
         schema = copy.deepcopy(schema)
         gate = GATES[name]

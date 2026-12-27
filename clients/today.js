@@ -234,13 +234,15 @@
         '<p class="meta" style="margin-top:10px"><a href="#goals">Open goals</a></p>');
     }
 
+    // A section is absent when its module is off on this box (brain/modules.py): no card then.
     const cal = t.calendar || {};
-    h += card('Calendar', failed(cal) || list((cal.events || []).map(e =>
+    if ('calendar' in t) h += card('Calendar', failed(cal) || list((cal.events || []).map(e =>
       '<li><span>' + esc(e.summary) + (e.location ? ' <span class="muted">· ' + esc(e.location) + '</span>' : '') +
       '</span><span class="when">' + (e.all_day ? 'all day' : time(e.start)) + '</span></li>'), 'Nothing on the calendar.'));
 
     const q = t.queue || {};
-    if (q.error) h += card('House and garden', failed(q));
+    if (!('queue' in t)) { /* chores module off */ }
+    else if (q.error) h += card('House and garden', failed(q));
     else {
       const cols = q.columns || {};
       const home = (cols.home || []).map(i => '<li><span>' + esc(i.title) + '</span><span class="when">' + esc(i.sub) + '</span></li>');
@@ -252,12 +254,12 @@
     }
 
     const m = t.maintenance || {};
-    h += card('Maintenance', failed(m) || list((m.assets || []).map(a =>
+    if ('maintenance' in t) h += card('Maintenance', failed(m) || list((m.assets || []).map(a =>
       '<li><span>' + esc(a.name) + '</span><span class="when late">' +
       esc(a.reason || (a.days_since != null ? a.days_since + 'd overdue' : 'due')) + '</span></li>'), 'All assets current.'));
 
     const shop = t.shopping || {};
-    h += card('Shopping list', failed(shop) || list((shop.items || []).map(i => '<li><span>' + esc(i) + '</span></li>'), 'The list is empty.'));
+    if ('shopping' in t) h += card('Shopping list', failed(shop) || list((shop.items || []).map(i => '<li><span>' + esc(i) + '</span></li>'), 'The list is empty.'));
 
     h += '<div class="foot-note">' + esc(t.date || '') + ' · read at ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</div>';
     body().innerHTML = h;

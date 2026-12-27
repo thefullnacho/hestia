@@ -9,7 +9,7 @@ Hestia is a local-first home assistant: **one stateful brain, many thin windows.
 kitchen mic, and Home Assistant are all clients of that same brain, sharing one memory and one
 tool set. Nothing runs in the cloud. Nothing is exposed to the public internet.
 
-`ARCHITECTURE.md` is the long version. `MEMORY-DESIGN.md` covers the memory plan. `CALENDAR-DESIGN.md` is the plan for a calendar of Hestia's own (not built). `SECURITY.md`
+`ARCHITECTURE.md` is the long version. `MEMORY-DESIGN.md` covers the memory plan. `CALENDAR-DESIGN.md` is the calendar of Hestia's own (`calendar_store.py`). `SECURITY.md`
 and `AUDIT.md` hold the security posture. `PHONE-APP.md` is the draft spec for the iPhone app. Read those before proposing structural changes.
 
 ## Commands
@@ -43,12 +43,14 @@ bulk-touched. Control those one at a time, by name.
 | `brain/push.py` | The content-free APNs ping that wakes the app: fixed words only, sent when model work queues or a reminder is made elsewhere with the app closed, debounced per device. Device token arrives in the socket hello. Dry run without a key (`secrets/push.env`) |
 | `brain/guards.py` | Code's checks on the model's words: the claim guard ("done" with no tool run) and the medication and wild-food referrals. These stay code; never hand them to a model |
 | `brain/capabilities.py` | "What can you do?" answered by code from what this box has configured (Home Assistant, media, search, a location), never the model; a pilot box never offers lights it cannot reach. `unavailable_tools()` applies the same checks to the model: a tool the box can't serve is never offered |
+| `brain/modules.py` | Which features this box has on: the core every box runs plus opt-in modules (calendar, chores, garden, animals, records, recipes, ...), from `HESTIA_MODULES` (unset or `all`: everything). The one table the offered tools, skill packs, Today sections, menu, routers and "what can you do?" read. A new tool, skill pack or route must be claimed (a route by `PATHS` or `CORE_PATHS`), or a test fails |
 | `brain/routing.py` | Which tools and context a turn gets: skills, garden focus, intent words, explicit commands. English keywords, no model, no network. A learned router would replace this module |
 | `brain/tools/` | One module per scoped tool: calendar, doc, goals, home, inventory, library, media, memory, records, recipe, reminder, search, shopping, status, weather. `skill.py` dispatches skill packs |
 | `brain/skills/` | The brain's own skill packs (almanac, garden_bed, home_control, media, recipe, whelping, wildlife). **Not** Claude Code skills |
 | `clients/` | The app at `/app`: `chat.html` shell, `theme.css` shared with `/recipes`, one script per view (chat, today, status, library, plus feed.js for Library's picks and bridge.js for the iPhone app's native bridge). Plain files, no build step. See `HARNESS.md`, "The app" |
 | `phone/` | The iPhone app (Swift, Xcode project): runs the model with llama.cpp and answers the box's `/v1/model/socket`. The llama.cpp framework is fetched, not committed. See `phone/README.md` |
 | `brain/inventory_store.py` | The house's supplies over the records tables: amounts read by code (fuzzy counts kept approximate, vague ones never numbered), counts replayed from events, age from a table, location only "last noted". See `INVENTORY.md` |
+| `brain/calendar_store.py`, `brain/calendar_text.py` | The household calendar: local wall time plus a zone, repeats as rules expanded on read, cancel and move as exception rows, every change in `cal_history` with who and undo; a roster with aliases that asks which Matt. `calendar_text` turns repeat phrases into rules and back. See `CALENDAR-DESIGN.md` |
 | `brain/receipts.py`, `brain/receipts_api.py` | A receipt the phone read becomes proposed inventory items: lines read by code, no model; each waits on Today for Keep, Edit or Not this |
 | `brain/docs_store.py`, `brain/docs_api.py` | House docs: the `doc` tool proposes a guide, an account or a note on something owned; code checks the kind, the records entity and that every source is a passage the library returned that turn; a person keeps it on Today and it is filed into the library as `house:<id>` with a one-way `.md` copy in `data/house-docs/`. See LIBRARY-DESIGN.md |
 | `brain/memory_api.py` | Keep or drop the note-taker's proposals from the app's Today page; the same `review_notes.promote()`/`discard()` as the terminal, behind a header, same-origin and JSON guard. No model |

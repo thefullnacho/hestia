@@ -15,6 +15,8 @@ non-arbitrary. Do not reintroduce a general shell tool.
 from __future__ import annotations
 
 import inspect
+
+import modules
 from tool_contract import validate
 
 from . import calendar, doc, goals, home, inventory, library, media, memory_tool, records, recipe, reminder, search, shopping, skill, status, weather
@@ -47,6 +49,10 @@ def dispatch(name: str, args: dict) -> str:
     mod = _TOOLS.get(name)
     if mod is None:
         return f"Error: no such tool '{name}'."
+    if not modules.tool_on(name):
+        # Never offered on this box (capabilities.unavailable_tools), so only a model that named
+        # it anyway or an MCP caller reaches here. Off means off, whichever window asks.
+        return f"Error: {name} is not turned on for this house."
     if error := validate(name, args, SCHEMAS):
         return error
     # Bind first, so "bad arguments" means exactly that. A TypeError raised *inside* the

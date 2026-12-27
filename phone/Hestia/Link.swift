@@ -42,6 +42,46 @@ final class Link: ObservableObject {
         }
     }
 
+    /// The modules the box has on, from its /health (brain/modules.py), read on every connect.
+    /// nil until it answers, and for an older box that sends no list: then nothing is hidden.
+    @Published private(set) var modules: Set<String>?
+    /// Modules an upload found off (a 404) since the box last listed its modules.
+    @Published private(set) var missing: Set<String> = []
+
+    /// Which module each of the app's own features needs (brain/modules.py, PATHS).
+    enum Module {
+        static let receipts = "inventory"        // POST /v1/phone/receipts
+        static let documents = "library"         // /v1/phone/library
+    }
+
+    /// Whether to offer a feature: shown unless the box said its module is off, or an upload
+    /// to it came back 404.
+    func has(_ module: String) -> Bool {
+        !missing.contains(module) && (modules?.contains(module) ?? true)
+    }
+
+    /// An upload answered 404: the box does not serve it, whatever it said before.
+    func markOff(_ module: String) {
+        missing.insert(module)
+        note("\(module): the box answered 404; hiding it")
+    }
+
+    /// GET /health for its module list. A failure keeps what was known: the socket reports
+    /// an unreachable box on its own.
+    private func readModules(_ box: URL) async {
+        var r = URLRequest(url: box.appending(path: "health"))
+        r.timeoutInterval = 10
+        guard let (data, _) = try? await URLSession.shared.data(for: r),
+              let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        // /health answers 503 with the list too, when the model server is down
+        if let list = info["modules"] as? [String] {
+            modules = Set(list)
+            missing = []                         // the box's own list is the newer word
+        } else {
+            modules = nil                        // an older box: offer everything
+        }
+    }
+
     private var runner: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
     private var engine: Engine?
@@ -91,6 +131,7 @@ final class Link: ObservableObject {
     func save() {
         UserDefaults.standard.set(boxAddress, forKey: "box")
         Keychain.token = token.isEmpty ? nil : token
+        if savedBox != boxURL { modules = nil; missing = [] }   // another box: nothing known yet
         savedBox = boxURL
         deviceToken = token
         stop()
@@ -132,6 +173,7 @@ final class Link: ObservableObject {
 
     private func session() async throws {
         guard let box = savedBox else { throw LinkError.notConfigured }
+        await readModules(box)
         var model = ModelFile.current()
         var digest = ""
         if let model {

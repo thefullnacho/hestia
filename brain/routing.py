@@ -14,6 +14,7 @@ from contextvars import ContextVar
 import briefing_store
 import capabilities
 import goals_store
+import modules
 import records_store
 import tools
 
@@ -34,12 +35,15 @@ def context_plan(user_text: str) -> dict:
     """
     selected = tools.skill.matches(user_text)
     matched = selected[0] if selected else None
-    garden_focus = records_store.garden_lookup(user_text)
-    garden_topic = bool(garden_focus) or any(s["name"] == "garden_bed" for s in selected)
+    # Garden records and soil readings reach the prompt only on a box with the garden module on,
+    # and the light catalog only with home on (modules.py).
+    garden_on = modules.module_on("garden")
+    garden_focus = records_store.garden_lookup(user_text) if garden_on else ""
+    garden_topic = garden_on and (bool(garden_focus) or any(s["name"] == "garden_bed" for s in selected))
     text = user_text.lower()
     return {"matched": matched, "selected": selected, "query": user_text, "garden_focus": garden_focus, "garden_topic": garden_topic,
-            "lights": any(s["name"] == "home_control" for s in selected)
-            or any(re.search(rf"\b{re.escape(term)}\b", text) for term in _LIGHT_CONTEXT),
+            "lights": modules.tool_on("home") and (any(s["name"] == "home_control" for s in selected)
+            or any(re.search(rf"\b{re.escape(term)}\b", text) for term in _LIGHT_CONTEXT)),
             # The garden skill's procedure relies on live readings, including broad bed questions.
             # Keep that behavior, but do not load soil for unrelated turns.
             "soil": garden_topic}
@@ -73,7 +77,10 @@ INTENT_TOOLS = {
     'doc': r"\b(?:write (?:it |that |this )?up|write-up|writeup|(?:make|draft|write|put together|create) "
            r"(?:me |us )?(?:a |an )?(?:[\w-]+ ){0,3}(?:doc|document|page|card|checklist|guide|cheat ?sheet)|"
            r"add (?:a )?note (?:to|on|about)|house docs?)\b",
-    'calendar': r"\b(?:calendar|schedule|scheduled|appointment|appointments|event|events|birthday|birthdays|anniversary|coming up|this week|next week|weekend)\b",
+    'calendar': (r"\b(?:calendar|schedule|schedules|scheduled|appointment|appointments|event|events|birthday|birthdays|"
+                 r"anniversary|coming up|this week|next week|weekend|practices?|games?|recitals?|rehearsals?|dentist|"
+                 r"doctor|orthodontist|reschedul\w*|cancel(?:l?ed)?|postponed|moved to|what does \w+ have|"
+                 r"when(?:'s| is) (?:the|my|our|\w+'s)|undo|rotation|shifts?|on call|a week|b week)\b"),
     'shopping': r"\b(?:shopping|grocery|groceries|out of|buy)\b|\badd\b.+\blist\b",
     'memory': r"\b(?:remember|recall|preference|prefer|previously told)\b",
     'records': r"\b(?:log|record|harvest|harvested|picked|vaccinated|thinned)\b",
@@ -130,7 +137,7 @@ def required_writes(text: str) -> set[str]:
         'home': start + r"(?:(?:turn|switch|flip|shut)\b[^.!?]{0,120}\b(?:on|off)\b|(?:kill|cut|put)\b)",
         'reminder': start + r"(?:remind me|set (?:a |an )?(?:timer|reminder))\b",
         'shopping': start + r"add\b[^.!?]*\b(?:shopping|grocery) list\b",
-        'calendar': start + r"(?:add|put|schedule)\b[^.!?]*\bcalendar\b",
+        'calendar': start + r"(?:(?:add|put|schedule)\b[^.!?]*\bcalendar\b|reschedule\b)",
         'doc': start + (r"(?:write (?:it |that |this )?up|(?:make|draft|write|put together|create) "
                         r"(?:me |us )?(?:a |an )?(?:[\w-]+ ){0,3}(?:doc|document|page|card|checklist|guide|"
                         r"cheat ?sheet)|add (?:a )?note (?:to|on|about))\b"),
@@ -165,7 +172,9 @@ _ASKED = {
     'shopping': r"\b(?:add|put)\b[^.!?]{0,80}\b(?:on|to) (?:the |my |our )?(?:shopping |grocery )?list\b|"
                 r"\b(?:take|cross|remove)\b[^.!?]{0,80}\b(?:off|from) (?:the |my |our )?(?:shopping |grocery )?list\b|"
                 r"\bwe(?:'re| are) out of\b",
-    'calendar': r"\b(?:add|put|schedule)\b[^.!?]{0,80}\bcalendar\b",
+    'calendar': r"\b(?:add|put|schedule)\b[^.!?]{0,80}\bcalendar\b|\breschedule\b|"
+                r"\b(?:cancel|move|change)\b[^.!?]{0,60}\b(?:calendar|appointment|practice|game|event|lesson)s?\b|"
+                r"\b(?:is|are|got) (?:canceled|cancelled|moved)\b",
     'media': _NOT + r"\bdownload\b|"
              r"\b(?:grab|queue(?: up)?)\b[^.!?]{0,60}\b(?:movie|film|show|series|season|episode|album|song|track|music)s?\b|"
              r"\b(?:grab|queue(?: up)?) (?:it|that|this|them)\b|"

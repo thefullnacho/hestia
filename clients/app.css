@@ -417,3 +417,21 @@ dialog input, dialog select {
   .ember[data-state="thinking"], .msg.you.pending::after { filter: drop-shadow(0 0 5px rgba(232, 106, 58, .6)) brightness(.9); }
   .ember[data-state="answering"], .msg.you.streaming::after { filter: drop-shadow(0 0 9px rgba(240, 124, 78, .85)) brightness(1.2); }
 }
+
+/* Calendar view (calendar.js) */
+.cal-day li { padding: 0; }
+.cal-occ { display: flex; gap: 12px; width: 100%; padding: 8px 0; background: none; border: 0; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.cal-when { flex: 0 0 auto; min-width: 92px; color: var(--muted); font-size: 13px; }
+.cal-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-what .when { margin-left: 6px; }
+.cal-undo { display: flex; align-items: center; gap: 12px; }
+.cal-undo .meta { flex: 1; }
+.cal-person { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cal-person .g-input { flex: 1 1 160px; }
+#calSheet { max-height: 90vh; overflow-y: auto; }
+#calSheet .chips { margin-top: 8px; }
+#calSheet .chip input { width: auto; margin: 0 4px 0 0; padding: 0; display: inline; }
+#calSheet label.chip { display: inline-flex; align-items: center; margin-top: 0; color: inherit; }
+.chip[aria-checked="true"], #calSheet label.chip:has(input:checked) {
+  color: var(--text-bright); border-color: var(--accent); background: var(--accent-glow); }
