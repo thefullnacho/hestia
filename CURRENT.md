@@ -22,21 +22,20 @@ in `SECURITY.md`.
 
 ## Repository state
 
-- Current branch: `main`; it contains the feature branch and `origin/main`.
+- Current branch: `main`; it contains the feature branch and the newly fetched `origin/main`.
 - The handover review found uncommitted edits in `CURRENT.md` and `STATUS.md`; they are included
-  in the documentation commit on `main`.
-- No push has been performed.
+  in the documentation commits on `main`.
+- The full Python suite passed: 1359 tests.
 
 ## In flight
 
 - The handover workflow is documented, but automatic 75% triggering still depends on harness
   support.
-- Targeted calendar and module tests passed: 163 tests.
 
 ## Next action
 
-Review the local documentation commit and push it if desired. Configure automatic 75% handover
-triggering in the harness, or continue using `wrap handover` manually.
+Configure automatic 75% handover triggering in the harness, or continue using `wrap handover`
+manually.
 
 ## Context recovery
 

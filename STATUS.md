@@ -7,6 +7,13 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-27 - Remote main merged and full suite verified
+
+Fetched new commits from `origin/main`, merged them into local `main`, and ran the full Python
+suite: 1359 tests passed. Updated `CURRENT.md` and `STATUS.md` with the reconciled state.
+
+---
+
 ## 2026-12-27 - Handover reconciled with main and verified
 
 Fast-forwarded local `main` to `origin/main`, then fast-forwarded it to the feature branch. The
