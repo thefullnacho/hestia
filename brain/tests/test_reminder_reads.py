@@ -67,3 +67,14 @@ def test_missing_store_is_not_an_empty_list(db, monkeypatch):
     assert tools.dispatch("reminder", {"action": "list"}) == "No reminders pending."
     with sqlite3.connect(":memory:") as conn, pytest.raises(sqlite3.OperationalError):
         reminder_reads.pending(conn, person="reader")
+
+
+def test_continuation_is_scoped_and_nonnegative(db, monkeypatch):
+    seed(db)
+    monkeypatch.setenv("HESTIA_PERSON", "other")
+    first = tools.dispatch("reminder", {"action": "list"})
+    assert "offset=50" in first and "late" not in first
+    second = tools.dispatch("reminder", {"action": "list", "offset": 50})
+    assert "late" in second and "mine" not in second and "offset=" not in second
+    for offset in (-1, True, 1000001):
+        assert tools.dispatch("reminder", {"action": "list", "offset": offset}).startswith("Error:")

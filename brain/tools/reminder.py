@@ -36,6 +36,8 @@ SCHEMA = {
                 "action": {"type": "string", "enum": ["create", "list", "cancel"]},
                 "text": {"type": "string", "description": "for create: what to remind about, e.g. 'pot up the transplants'. Optional for a bare timer (defaults to 'Timer')."},
                 "when": {"type": "string", "description": "for create: the user's time phrase verbatim — a duration ('10 minutes', 'in 20 min', '1 hour 30 minutes', '90 seconds', 'an hour'), a clock time ('7am', '9pm', 'tomorrow at 7', 'tonight'), or a date ('June 20', 'July 1, 2026 at 7:05 am'). The tool figures out the time; don't reformat it. An ISO datetime is also accepted (offsets are converted to local time)."},
+                "offset": {"type": "integer", "minimum": 0, "maximum": 1000000,
+                           "description": "For list only. Continue with the offset returned by the previous page."},
                 "id": {"type": "integer", "description": "for cancel: the reminder id shown by 'list'"},
             },
             "required": ["action"],
@@ -257,7 +259,9 @@ def _fmt(d: dt.datetime) -> str:
 
 
 def execute(action: str, text: str | None = None, when: str | None = None,
-            id: int | None = None) -> str:
+            id: int | None = None, offset: int = 0) -> str:
+    if offset and action != "list":
+        return "Error: offset is for reminder lists only."
     if action == "create":
         # A bare "set a 10 minute timer" carries no label — default to "Timer" rather than
         # stopping to ask, so a hands-busy kitchen timer just works.
@@ -269,16 +273,19 @@ def execute(action: str, text: str | None = None, when: str | None = None,
         rid = store.add(due.isoformat(timespec="seconds"), label, person=config.person())
         return f"Reminder #{rid} set — I'll ping your phone {_fmt(due)}: {label}"
     if action == "list":
-        rows = reminder_reads.for_process()
+        size = reminder_reads.LIST_LIMIT
+        rows = reminder_reads.for_process(offset=offset, limit=size + 1)
         if not rows:
             return "No reminders pending."
         lines = []
-        for r in rows:
+        for r in rows[:size]:
             try:
                 w = _fmt(dt.datetime.fromisoformat(r["due_at"]))
             except ValueError:
                 w = r["due_at"]
             lines.append(f"#{r['id']} — {w}: {r['text']}")
+        if len(rows) > size:
+            lines.append(f"More reminders available. Continue with offset={offset + size}.")
         return "Pending reminders:\n" + "\n".join(lines)
     if action == "cancel":
         if id is None:

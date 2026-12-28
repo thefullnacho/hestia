@@ -38,7 +38,7 @@ def test_dispatch_tool_exception_returns_error_string(db, monkeypatch):
     """A broken store must not escape dispatch — the loop expects a string, never a raise."""
     import reminder_reads
 
-    def boom():
+    def boom(**kwargs):
         raise RuntimeError("database is locked")
 
     monkeypatch.setattr(reminder_reads, "for_process", boom)

@@ -58,7 +58,8 @@ client is less trusted. No public HTTP endpoint is needed.
 [The shared read](brain/reminder_reads.py) accepts a database connection and a
 trusted identity. It returns the reminder ID, local ISO due time and text, ordered
 by due time then ID. It excludes fired rows and filters scope before the limit.
-The default is 50 rows. An empty list means there are no matching rows. A missing
+The brain and MCP return up to 50 rows per page. For a stable list, pass the
+returned offset with the next list request. Restart at zero if the list changes. An empty list means there are no matching rows. A missing
 or unreadable store is an error. Reading does not initialize a new database.
 
 The [brain tool](brain/tools/reminder.py) and [operator MCP server](brain/mcp_server.py)
