@@ -11,7 +11,13 @@ is public. Those live in the operator's private notes.
 
 [Shared read](BACKEND.md#first-migration-pending-reminders) wired into the brain tool and
 operator MCP. Named callers see their own and unassigned rows. Unset identity retains
-the operator view. 104 focused tests passed. No changes to writes or phone delivery.
+the operator view. No changes to phone delivery or write permissions.
+
+The initial full run passed 1,367 tests. After adding continuation, 105 focused tests
+passed. With networking isolated, Pi's MCP transport, direct brain dispatch and a
+separate stdio MCP client agreed on 4, 13 and 58 visible reminders for three named
+callers. The fixture also covered an unavailable store, an empty list, and boundaries
+on either side of the 6-row and 50-row pages. No running brain restart.
 
 ## 2026-12-27 - Household backend principles
 
