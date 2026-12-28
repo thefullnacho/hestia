@@ -53,28 +53,34 @@ the household chooses to share. A client with direct access to household files c
 bypass tool restrictions, so use a separate account or process boundary when the
 client is less trusted. No public HTTP endpoint is needed.
 
-## First migration, one read
+## First migration, pending reminders
 
-Start with pending reminders. [Creation](brain/tools/reminder.py) associates a
-person with delivery. [Listing](brain/reminders_store.py) currently takes a limit
-and returns pending rows across the household. [Phone sync](brain/phone.py) already selects rows
-by device, with a fallback for people without a tied phone. That is a delivery
-rule. An agent should only get a household-wide view if its permissions allow it.
+[The shared read](brain/reminder_reads.py) accepts a database connection and a
+trusted identity. It returns the reminder ID, local ISO due time and text, ordered
+by due time then ID. It excludes fired rows and filters scope before the limit.
+The default is 50 rows. An empty list means there are no matching rows. A missing
+or unreadable store is an error. Reading does not initialize a new database.
 
-1. Define the visibility rule explicitly, including unassigned reminders and an
-   authorized household-wide view. Preserve existing operator behavior deliberately.
-2. Add one Python operation that accepts a trusted caller context and returns
-   structured reminders. Derive identity from the connection or launcher. Never
-   accept a model-selected identity as authority.
-3. Have chat and MCP call it. Compare IDs and due times on the same fixtures for
-   two people, shared rows, fired rows, a disabled module and an unavailable store.
-   Include enough rows to expose filtering after a limit. Verify the MCP read with
-   the chat server and model offline.
-4. Only then try one write. Replay the same approved request through both adapters
-   and require one reminder, a consistent receipt and no duplicate delivery.
-   Test denied, expired and uncertain outcomes before widening access.
+The [brain tool](brain/tools/reminder.py) and [operator MCP server](brain/mcp_server.py)
+use this read and format the same human-readable list. An adapter can render the
+same records as structured data. Caller identity comes from the trusted launcher.
 
-No database migration or separate network service is needed for the first read.
-Repeat the pattern where it earns its keep. Some features still need specialized
-services, such as the [library's local embedder](brain/library_store.py). Independence
-from a conversational agent does not mean every feature runs without a model.
+| Process configuration | List visibility |
+| --- | --- |
+| Valid `HESTIA_PERSON` | That person's rows and unassigned household rows |
+| Variable absent | Existing trusted operator view across the household |
+| Variable present but blank or malformed | Refuse the read |
+
+This is process scope. A shared chat process cannot identify individuals from
+their words. A named session cannot select operator scope in a tool call. The
+operator still controls process launch and database access. See [security](SECURITY.md).
+
+This change covers only `reminder(action="list")`. Phone sync uses device delivery
+rules, including fallback for people without a tied device. Dashboards still use
+household views. Creation and cancellation retain their existing semantics.
+Keep write access disabled for clients that should only see their own records.
+
+[Tests](brain/tests/test_reminder_reads.py) cover denied overrides, scope before
+limits, deterministic ordering and unavailable stores. The next candidate is
+one write with trusted approval and a stable request ID. Require a replay across
+adapters to produce one row and a consistent receipt before widening access.

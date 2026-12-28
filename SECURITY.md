@@ -91,6 +91,13 @@ deciding whether the operator gets it. What the operator's chat reads goes where
 goes, which is an operator-side choice; the brain's outbound connections follow the approved
 feature policy above.
 
+**Reminder list visibility is process-scoped.** A named brain or MCP process lists
+its own and unassigned pending reminders. An absent `HESTIA_PERSON` retains full
+operator visibility. An empty or malformed setting fails the list call. Set the
+name in a trusted launcher. This filter does not protect unrelated tools, dashboard
+views, filesystem access or cancellation by ID. Leave MCP writes disabled for
+read-only clients. See [the read contract](BACKEND.md#first-migration-pending-reminders).
+
 **A household member can have their own MCP window, and it can do one thing the brain can't.**
 (2026-10-31.) The same server, registered in that person's Claude Desktop and started over SSH on
 the tailnet, with `HESTIA_PERSON` set to their name. Their audit lines carry the name, and a

@@ -11,6 +11,7 @@ import datetime as dt
 import re
 
 import config
+import reminder_reads
 import reminders_store as store
 
 SCHEMA = {
@@ -19,7 +20,7 @@ SCHEMA = {
         "name": "reminder",
         "description": ("Set a one-shot reminder OR a kitchen/cooking TIMER that pushes a "
                         "notification to the user's phone. 'create' with when it should fire (and "
-                        "the text/label if there is one); 'list' shows pending reminders; 'cancel' "
+                        "the text/label if there is one); 'list' shows visible pending reminders; 'cancel' "
                         "drops one by its id. For 'when', pass the user's phrase VERBATIM — a "
                         "relative duration for a timer ('10 minutes', 'in 20 min', '1 hour 30 "
                         "minutes', '90 seconds', 'an hour'), a clock time ('7am', 'at 7:00', "
@@ -268,7 +269,7 @@ def execute(action: str, text: str | None = None, when: str | None = None,
         rid = store.add(due.isoformat(timespec="seconds"), label, person=config.person())
         return f"Reminder #{rid} set — I'll ping your phone {_fmt(due)}: {label}"
     if action == "list":
-        rows = store.pending()
+        rows = reminder_reads.for_process()
         if not rows:
             return "No reminders pending."
         lines = []

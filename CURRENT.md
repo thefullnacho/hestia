@@ -10,8 +10,8 @@ the brain is not publicly exposed. Approved features may make outbound connectio
 in `SECURITY.md`.
 
 [Principles](README.md#principles) and [backend direction](BACKEND.md) describe how
-household context should survive a change of agent. The first proposed change is
-a shared reminder read with explicit visibility rules. No migration is in flight.
+household context should survive a change of agent. The reminder list now uses a shared read with
+process-scoped visibility. Writes and device delivery are unchanged.
 
 ## Current state
 

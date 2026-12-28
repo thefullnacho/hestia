@@ -36,12 +36,12 @@ def test_dispatch_memory_round_trip(mem):
 
 def test_dispatch_tool_exception_returns_error_string(db, monkeypatch):
     """A broken store must not escape dispatch — the loop expects a string, never a raise."""
-    import reminders_store
+    import reminder_reads
 
     def boom():
         raise RuntimeError("database is locked")
 
-    monkeypatch.setattr(reminders_store, "pending", boom)
+    monkeypatch.setattr(reminder_reads, "for_process", boom)
     out = tools.dispatch("reminder", {"action": "list"})
     assert out.startswith("Error: reminder failed:")
     assert "database is locked" in out
