@@ -31,7 +31,9 @@ process-scoped visibility. Writes and device delivery are unchanged.
 
 ## Next action
 
-Run the [fresh agent handoff trial](HANDOFF.md) with a clean second model.
+The [first trial](HANDOFF.md#first-local-trial-2026-12-29) failed. Both fresh models
+missed pending review and struggled to propose completion. Test returning both
+queues together and a focused completion operation, then repeat the same trial.
 Pause new built-in agent-loop development. Keep existing clients working and
 prioritize the shared backend. Measure repeat questions and missed updates
 before deciding whether a harness should flag messages.

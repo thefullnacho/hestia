@@ -109,3 +109,45 @@ quoted material and assistant text. A flag alone grants no authority to save or
 propose anything. When intent is unclear, ask before sharing. Compare missed
 updates, unnecessary interruptions and repeated questions on the same scenario.
 Only add a harness dependency if the improvement warrants it.
+
+## First local trial, 2026-12-29
+
+**Failed first pass.** Tested revision `cca5234` against the fictional scenario above.
+A minimal Ollama chat client forwarded MCP initialization instructions and the
+advertised function schema, then passed back tool results as text. Each run
+started a separate client and server process. Only the trial store persisted.
+Temperature was zero, thinking disabled, with a limit of eight model calls per
+turn. The evaluator simulated review in the separate terminal.
+
+- Onboarding with Qwen 3.5 9B required an extra confirmation. The first batch
+  was correct. For Friday the model replayed the original request and reported
+  success despite receiving the earlier approved receipt. One correction produced
+  a pending batch with a Friday review step and redundant original details.
+- Both fresh sessions called only `open` for the initial question, despite the
+  overview guidance. Both recovered the names, care relationship, diet and task
+  without a recap. Neither found Friday on the first attempt.
+- Gemma 4 12B explicitly said the review queue was empty. A neutral request to
+  verify the queue recovered Friday. On follow-up it tried to close the pending
+  proposal with an array instead of the open task's integer ID. Validation rejected
+  eight identical calls before the client stopped.
+- A fresh Qwen 3.5 9B session omitted pending review. It tried to submit a
+  completion batch with the read action `approved`.
+
+First answer measurements include both model calls around the tool read.
+Token counts are summed Ollama prompt and generated counts, including repeated
+context. These local timings are observations, not a model speed comparison.
+
+| Fresh session | MCP calls | Prompt tokens | Generated tokens | Seconds |
+|---|---:|---:|---:|---:|
+| Gemma 4 12B | 1 | 1384 | 89 | 28.2 |
+| Qwen 3.5 9B | 1 | 1843 | 138 | 48.1 |
+
+Qwen reread the task, then repeated a proposal with an empty next step,
+the old request ID and no closure ID. Stopped after three minutes. A separate
+read confirmed two directory entries, one link, one open task, one approved
+batch and Friday pending. Neither model recorded the count or closed the task.
+No duplicate or unreviewed change reached approved state.
+
+For the next experiment, return pending review context with open tasks and offer a
+dedicated completion proposal taking a task ID and outcome. Make replay receipts
+identify the original batch. Repeat the same prompts before adding a memory hook.

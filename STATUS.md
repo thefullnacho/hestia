@@ -7,6 +7,13 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-29 - First independent MCP handoff trial
+
+- [Trial results](HANDOFF.md#first-local-trial-2026-12-29) record two fresh local
+  sessions. Both recovered the task and missed pending review on the first read.
+  Neither finished the update. Validation protected approved state.
+- Next test a combined task and review read plus a narrower completion proposal.
+
 ## 2026-12-29 - Fresh agent handoff
 
 - Paused new agent-loop work. Existing clients keep running.
