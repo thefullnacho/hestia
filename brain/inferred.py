@@ -25,6 +25,7 @@ import re
 import config
 import inventory_store
 import records_store as store
+import screen
 
 KINDS = ("asset", "thing")
 LIVE = ("inferred", "kept")
@@ -119,6 +120,8 @@ def save(name: str, evidence: str, field: str | None = None, value: str | None =
         raise ValueError("that attribute sets reminders, so a person has to say it (records remember).")
     if HEALTH.search(f"{name} {field} {value} {question or ''}") or inventory_store.category_of(name)[0] == "medicine":
         raise ValueError("health and medicine are not inferred. Nothing was saved.")
+    if why := screen.refused(name, value, question, said):
+        raise ValueError(f"that mentions {why}, which is not saved without a person. Nothing was saved.")
     now = _now()
     stamp, note = now.isoformat(timespec="seconds"), {"day": now.date().isoformat(), "said": said}
     with store._conn() as c:
