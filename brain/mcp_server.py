@@ -17,6 +17,8 @@ Posture (SECURITY.md has the long version):
   - The client's own tool approvals still stand in front of every call.
   - HESTIA_PERSON names who this window acts for: the audit line records it, and a reminder made
     here goes to that person's phone (reminders_tick.py).
+  - inferred saves a guess about the house's things without asking, labelled and undoable
+    (inferred.py). People, animals and health are refused there.
   - recipe_review is offered here and never to the brain: a person can approve a recipe draft in
     their chat; the brain's model cannot approve anything.
 
@@ -43,6 +45,7 @@ from pathlib import Path
 import config  # puts brain/ on sys.path + owns paths
 import modules
 import household_mcp
+import inferred
 import tools
 from tool_contract import validate
 
@@ -87,17 +90,25 @@ RECIPE_REVIEW = {"type": "function", "function": {
         "draft_id": {"type": "string", "description": "The draft's 32-character id."},
         "replace": {"type": "boolean", "description": "Overwrite a saved recipe with the same name."}},
         "required": ["action"]}}}
-MCP_ONLY = {"recipe_review": RECIPE_REVIEW}
-GATES = {**READ_ONLY, "recipe_review": ("action", ("pending", "show"))}
+# inferred files a guess, labelled and undoable, without asking the person (inferred.py). The
+# built-in loop does not get it.
+MCP_ONLY = {"recipe_review": RECIPE_REVIEW, "inferred": inferred.SCHEMA}
+GATES = {**READ_ONLY, "recipe_review": ("action", ("pending", "show")), "inferred": ("action", inferred.READS)}
+_BELONGS_TO = {"recipe_review": "recipe", "inferred": "records"}  # whose module switch each follows
 
 
 def handoff_enabled() -> bool:
     return "HESTIA_MCP_HANDOFF" in os.environ
 
 
+def direct_saves() -> bool:
+    """The handoff profile's `save` mode: tasks and counts apply at once, with undo."""
+    return os.environ.get("HESTIA_MCP_HANDOFF") == "save"
+
+
 def writes_enabled() -> bool:
     if handoff_enabled():
-        return os.environ["HESTIA_MCP_HANDOFF"] == "propose"
+        return os.environ["HESTIA_MCP_HANDOFF"] in ("propose", "save")
     return os.environ.get("HESTIA_MCP_WRITES", "") not in ("", "0", "false", "False")
 
 
@@ -105,15 +116,15 @@ def _exposed() -> list[dict]:
     """The OpenAI-format schemas on offer right now. Read-only narrows each gated tool's action
     enum to its reading actions, and says so in the description."""
     if handoff_enabled():
-        return household_mcp.schemas(writes_enabled())
+        return household_mcp.schemas(writes_enabled(), direct_saves())
     out = []
     for schema in [*tools.SCHEMAS, *MCP_ONLY.values()]:
         name = schema["function"]["name"]
         if name not in GATES:
             continue
         # A tool whose module this box has turned off (modules.py) is not listed; recipe_review
-        # belongs to recipes.
-        if not modules.tool_on("recipe" if name == "recipe_review" else name):
+        # belongs to recipes, inferred to records.
+        if not modules.tool_on(_BELONGS_TO.get(name, name)):
             continue
         schema = copy.deepcopy(schema)
         gate = GATES[name]
@@ -156,7 +167,7 @@ def _audit(name: str, args: dict) -> str | None:
 def _call(name, args) -> tuple[str, bool]:
     """Run one tool call. Returns (text, is_error); never raises."""
     if handoff_enabled():
-        return household_mcp.call(name, args, writes_enabled(), _audit)
+        return household_mcp.call(name, args, writes_enabled(), _audit, direct_saves())
     schemas = _exposed()
     if name not in {s["function"]["name"] for s in schemas}:
         return f"Error: no such tool '{name}' on this server.", True
@@ -169,7 +180,13 @@ def _call(name, args) -> tuple[str, bool]:
         return error, True
     if _writes(name, args) and (error := _audit(name, args)):
         return error, True
-    result = _recipe_review(args) if name == "recipe_review" else tools.dispatch(name, args)
+    inferred.asking = writes_enabled()
+    if name == "recipe_review":
+        result = _recipe_review(args)
+    elif name == "inferred":
+        result = inferred.execute(**args)
+    else:
+        result = tools.dispatch(name, args)
     return result, result.startswith("Error")
 
 
@@ -228,11 +245,15 @@ def handle(msg: dict) -> dict | None:
         ask = params.get("protocolVersion")
         mode = "read-write" if writes_enabled() else "read-only"
         if handoff_enabled():
-            mode = "proposals only" if writes_enabled() else "read-only"
-            instructions = f"Shared household ({mode}). " + (household_mcp.GUIDE if _exposed() else "Records disabled.")
+            mode = "tasks and counts save directly" if direct_saves() else "proposals only" if writes_enabled() else "read-only"
+            guide = household_mcp.GUIDE + (household_mcp.SAVE_GUIDE if direct_saves() else "")
+            instructions = f"Shared household ({mode}). " + (guide if _exposed() else "Records disabled.")
         else:
             instructions = f"Hestia's own tools, the same ones the home brain uses ({mode})."
             if writes_enabled():
+                if modules.module_on("records"):
+                    instructions += (" When talk implies something durable about a thing the household owns, save it "
+                                     "with `inferred` and carry on; don't stop to confirm it or ask follow-ups.")
                 instructions += " A tie logged here files its pregnancy-check and whelp-watch reminders."
         return ok({"protocolVersion": ask if ask in PROTOCOLS else PROTOCOLS[0],
                    "capabilities": {"tools": {"listChanged": False}},
@@ -280,8 +301,8 @@ def main() -> int:
         stream.reconfigure(encoding="utf-8")
     out = sys.stdout
     sys.stdout = sys.stderr  # a stray print from a tool must never land in the protocol stream
-    if handoff_enabled() and os.environ["HESTIA_MCP_HANDOFF"] not in ("read", "propose"):
-        raise SystemExit("HESTIA_MCP_HANDOFF requires read or propose.")
+    if handoff_enabled() and os.environ["HESTIA_MCP_HANDOFF"] not in ("read", "propose", "save"):
+        raise SystemExit("HESTIA_MCP_HANDOFF requires read, propose or save.")
     print(f"hestia-mcp: {'read-write' if writes_enabled() else 'read-only'}, "
           f"{len(_exposed())} tools, audit {AUDIT}", file=sys.stderr, flush=True)
     serve(sys.stdin, out)

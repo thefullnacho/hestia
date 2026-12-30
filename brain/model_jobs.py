@@ -31,6 +31,7 @@ FINISHERS = {
     "briefing": "briefing:finish",
     "feed": "feed:finish",
     "note": "note_taker:finish",
+    "inferred": "inferred_review:finish",
 }
 MAX_ATTEMPTS = 3
 

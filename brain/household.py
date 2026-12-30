@@ -1,4 +1,6 @@
-"""Shared household proposals. Only the local reviewer can apply an immutable batch."""
+"""The shared household handoff. Facts, names and links are proposals: only the local reviewer can
+apply one. Open tasks, finished tasks and counts may be saved directly by a client in save mode,
+marked unreviewed, and each can be undone (operator decision, 2026-12-30)."""
 
 from __future__ import annotations
 
@@ -8,7 +10,9 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 
+import inventory_store
 import records_store
+from inferred import HEALTH
 
 KINDS = ("person", "pet", "place", "asset")
 PAGE = 20
@@ -17,6 +21,13 @@ DDL = """CREATE TABLE IF NOT EXISTS household_proposals(
     payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
     created TEXT NOT NULL, decided TEXT, closed_by INTEGER,
     UNIQUE(caller,request_id))"""
+
+
+# A task is open when a person approved it or a client saved it, and nothing has closed it.
+OPEN = (
+    "status IN ('approved','saved') AND closed_by IS NULL "
+    "AND json_extract(payload,'$.next_step') IS NOT NULL"
+)
 
 
 def now():
@@ -91,13 +102,17 @@ def receipt(row):
     }
 
 
-def propose(caller, request_id, batch):
+def check_request(request_id):
     if not isinstance(request_id, str) or not re.fullmatch(
         r"[a-zA-Z0-9_-]{1,64}", request_id
     ):
         raise ValueError(
             "Use a stable 1 to 64 character request_id with letters, digits, _ or -."
         )
+
+
+def propose(caller, request_id, batch):
+    check_request(request_id)
     payload = canonical(batch)
     with closing(records_store._conn()) as c, c:
         c.execute(DDL)
@@ -108,7 +123,7 @@ def propose(caller, request_id, batch):
         ).fetchone()
         if row is None:
             duplicate = c.execute(
-                "SELECT id FROM household_proposals WHERE payload=? AND status IN ('pending','approved') "
+                "SELECT id FROM household_proposals WHERE payload=? AND status IN ('pending','approved','saved') "
                 "AND closed_by IS NULL LIMIT 1",
                 (payload,),
             ).fetchone()
@@ -119,8 +134,7 @@ def propose(caller, request_id, batch):
             if (
                 "closes" in batch
                 and not c.execute(
-                    "SELECT 1 FROM household_proposals WHERE id=? AND status='approved' AND closed_by IS NULL "
-                    "AND json_extract(payload,'$.next_step') IS NOT NULL",
+                    f"SELECT 1 FROM household_proposals WHERE id=? AND {OPEN}",
                     (batch["closes"],),
                 ).fetchone()
             ):
@@ -132,6 +146,110 @@ def propose(caller, request_id, batch):
         if row["payload"] != payload:
             raise ValueError("Request id already used for a different proposal.")
         return receipt(row)
+
+
+def save(caller, request_id, task=None, closes=None, outcome=None, item=None, amount=None):
+    """Save one open task, or a finished task and/or a count, now and without review. The row,
+    the task it closes and the count commit together. Retrying the same request returns the
+    first receipt."""
+    check_request(request_id)
+    batch = {}
+    if task is not None:
+        check_text(task, 240)
+        batch["next_step"] = task
+    if closes is not None:
+        if type(closes) is not int or not 0 < closes < 2**63:
+            raise ValueError("Use an open task's id.")
+        batch["closes"] = closes
+    if outcome is not None:
+        check_text(outcome, 240)
+        batch["outcome"] = outcome
+    if (item is None) != (amount is None):
+        raise ValueError("Give item and amount together.")
+    if item is not None:
+        check_text(item, 80)
+        check_text(amount, 80)
+        batch["count"] = {"item": item, "amount": amount}
+    if not batch or (outcome is not None and closes is None):
+        raise ValueError("Nothing to save.")
+    words = " ".join(v for v in (task, outcome, item, amount) if v)
+    if HEALTH.search(words) or (
+        item and inventory_store.category_of(item)[0] == "medicine"
+    ):
+        raise ValueError("Health and medicine need a person's review. Use propose.")
+    payload = json.dumps(batch, sort_keys=True)
+    with closing(records_store._conn()) as c, c:
+        c.execute(DDL)
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute(
+            "SELECT * FROM household_proposals WHERE caller=? AND request_id=?",
+            (caller, request_id),
+        ).fetchone()
+        if row is not None:
+            stored = json.loads(row["payload"])
+            stored.pop("counted", None)
+            if stored != batch:
+                raise ValueError("Request id already used for a different change.")
+            return {**receipt(row), "saved": stored}
+        if task is not None:
+            same = c.execute(
+                "SELECT id FROM household_proposals WHERE (status='pending' OR "
+                f"({OPEN})) AND lower(json_extract(payload,'$.next_step'))=lower(?) LIMIT 1",
+                (task,),
+            ).fetchone()
+            if same:
+                raise ValueError(f"Already there as #{same['id']}.")
+        if item is not None:
+            batch["counted"] = inventory_store.count_in(c, item, amount, caller)
+        row = c.execute(
+            "INSERT INTO household_proposals(caller,request_id,payload,status,created,decided) "
+            "VALUES(?,?,?,'saved',?,?) RETURNING *",
+            (caller, request_id, json.dumps(batch, sort_keys=True), now(), now()),
+        ).fetchone()
+        if closes is not None:
+            if not c.execute(
+                f"UPDATE household_proposals SET closed_by=? WHERE id=? AND {OPEN}",
+                (row["id"], closes),
+            ).rowcount:
+                raise ValueError("Task is not open. Check open.")
+        done = {k: v for k, v in batch.items() if k != "counted"}
+        if item is not None:
+            done["count"] = {"item": batch["counted"]["item"], "amount": amount}
+        return {**receipt(row), "saved": done}
+
+
+def undo(caller, change_id):
+    """Take back one directly saved change: the task goes, or reopens, and its count is removed.
+    What was saved since is left alone."""
+    if type(change_id) is not int or not 0 < change_id < 2**63:
+        raise ValueError("Use the id of a saved change.")
+    with closing(records_store._conn()) as c, c:
+        c.execute(DDL)
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute(
+            "SELECT * FROM household_proposals WHERE id=? AND status='saved'",
+            (change_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Only a saved change can be undone. Check saved.")
+        if row["closed_by"]:
+            raise ValueError(
+                f"That task was finished by #{row['closed_by']}. Undo that first."
+            )
+        batch = json.loads(row["payload"])
+        if "closes" in batch:
+            c.execute(
+                "UPDATE household_proposals SET closed_by=NULL WHERE id=? AND closed_by=?",
+                (batch["closes"], change_id),
+            )
+        if "counted" in batch:
+            inventory_store.take_back(c, batch["counted"], caller)
+        return receipt(
+            c.execute(
+                "UPDATE household_proposals SET status='undone',decided=? WHERE id=? RETURNING *",
+                (now(), change_id),
+            ).fetchone()
+        )
 
 
 def resolve(c, name, kind=None):
@@ -188,8 +306,7 @@ def decide(reviewed, approve):
                     )
             if "closes" in batch:
                 updated = c.execute(
-                    "UPDATE household_proposals SET closed_by=? WHERE id=? AND status='approved' "
-                    "AND closed_by IS NULL AND json_extract(payload,'$.next_step') IS NOT NULL",
+                    f"UPDATE household_proposals SET closed_by=? WHERE id=? AND {OPEN}",
                     (row["id"], batch["closes"]),
                 )
                 if not updated.rowcount:
@@ -201,7 +318,11 @@ def decide(reviewed, approve):
 
 
 def entry(row):
-    return {**receipt(row), "batch": json.loads(row["payload"])}
+    batch = json.loads(row["payload"])
+    if counted := batch.pop("counted", None):
+        batch["count"]["item"] = counted["item"]
+    # Only a person's approval makes something reviewed. A client saved the rest on its own.
+    return {**receipt(row), "reviewed": row["status"] == "approved", "batch": batch}
 
 
 def read(view="overview", offset=0):
@@ -216,9 +337,10 @@ def read(view="overview", offset=0):
         "approved",
         "open",
         "rejected",
+        "saved",
     ):
         raise ValueError("Unknown view.")
-    sections = ("directory", "links", "open", "pending", "approved")
+    sections = ("directory", "links", "open", "pending", "approved", "saved")
     if view == "overview" and offset:
         raise ValueError("Page a single section by name.")
     path = records_store.DB_PATH
@@ -254,10 +376,9 @@ def read(view="overview", offset=0):
                 params = []
                 render = dict
             elif has_queue:
-                query = "SELECT * FROM household_proposals WHERE status=?"
-                params = ["approved" if section == "open" else section]
-                if section == "open":
-                    query += " AND closed_by IS NULL AND json_extract(payload,'$.next_step') IS NOT NULL"
+                query = "SELECT * FROM household_proposals WHERE "
+                query += OPEN if section == "open" else "status=?"
+                params = [] if section == "open" else [section]
                 query += " ORDER BY id DESC"
                 render = receipt if section == "rejected" else entry
             else:

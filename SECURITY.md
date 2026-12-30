@@ -91,6 +91,15 @@ deciding whether the operator gets it. What the operator's chat reads goes where
 goes, which is an operator-side choice; the brain's outbound connections follow the approved
 feature policy above.
 
+**An agent with writes on can save guesses about the house's things without asking.** (Decided
+2026-12-30.) The `inferred` tool exists only on this server and only writes when
+`HESTIA_MCP_WRITES=1`. A guess is labelled, no code acts on it, and a kept one is a numbered
+change that can be undone. People, animals, health and maintenance schedules are refused in code.
+The evidence is the person's own words, stored in the database and the audit log, and read back
+to any client that looks the thing up. The nightly review runs on the household's own model and
+can only touch the guesses it was shown, so text planted in a quote can at worst keep or drop
+one of them. See [BACKEND.md](BACKEND.md#inferred-writes).
+
 **Reminder list visibility is process-scoped.** A named brain or MCP process lists
 its own and unassigned pending reminders. An absent `HESTIA_PERSON` retains full
 operator visibility. An empty or malformed setting fails the list call. Set the
@@ -344,3 +353,11 @@ trial. Keep review in a trusted terminal outside the agent. A client that can
 run commands as the reviewer or edit the database can bypass that separation.
 Proposal attempts are audited locally, including their arguments. Rejection
 does not erase the audit log or the stored proposal. No chat hook is installed.
+
+In `save` mode a client also saves tasks and counts without review. Each is audited first,
+marked `reviewed: false` and undoable. The server cannot tell whether the client read a web page
+or a document before it saved something. The built-in loop can, and blocks those writes. So a page
+could get a task planted that another agent later picks up as open work. The guide tells clients
+not to save what only a page asked for, and to check with the person before acting on unreviewed
+work outside the tool. That is an instruction, not a control. Until there is one, use `save` only
+with clients you run yourself, not on a pilot household.

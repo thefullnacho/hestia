@@ -192,3 +192,118 @@ def test_duplicate_open_batch_under_another_caller(db):
     with pytest.raises(ValueError, match="Already proposed"):
         household.propose("b", "three", BATCH)
     assert len(household.read("open")["items"]) == 1
+
+
+# --- save mode: tasks and counts without review, each undoable -----------------------------------
+
+
+@pytest.fixture
+def saver(db, monkeypatch, tmp_path):
+    monkeypatch.setenv("HESTIA_MCP_HANDOFF", "save")
+    monkeypatch.setattr(mcp_server, "AUDIT", tmp_path / "audit.jsonl")
+    ids = iter(range(1000))
+
+    def call(action, **fields):
+        if action in ("add_task", "complete_task", "count", "propose"):
+            fields.setdefault("request_id", f"r{next(ids)}")
+        text, failed = mcp_server._call("household", {"action": action, **fields})
+        return text if failed else json.loads(text)
+
+    return call
+
+
+def on_hand(name):
+    import inventory_store
+
+    return inventory_store.lookup(name)
+
+
+def test_a_task_is_saved_finished_with_a_count_and_undone(saver):
+    task = saver("add_task", task="Check the spare food shelf.")
+    assert task["status"] == "saved"
+    work = saver("open")["items"]
+    assert [(w["id"], w["reviewed"]) for w in work] == [(task["id"], False)]
+    done = saver("complete_task", task_id=task["id"], outcome="Shelf checked.", item="wet cat food", amount="two tins")
+    assert saver("open")["items"] == [] and "2" in on_hand("wet cat food")
+    assert saver("overview")["pending"]["items"] == []            # nothing for a person to do
+    assert "finished by" in saver("undo", change_id=task["id"])   # newest first
+    assert saver("undo", change_id=done["id"], request_id="harmless")["status"] == "undone"
+    assert [w["id"] for w in saver("open")["items"]] == [task["id"]]
+    assert "Nothing called" in on_hand("wet cat food")
+    assert "Only a saved change" in saver("undo", change_id=done["id"])
+    saver("undo", change_id=task["id"])
+    assert saver("open")["items"] == [] and saver("saved")["items"] == []
+
+
+def test_undoing_a_wrong_count_keeps_what_was_logged_around_it(saver):
+    import inventory_store
+
+    inventory_store.bought("Neem oil", "3 bottles")
+    wrong = saver("count", item="neem", amount="30 bottles")
+    assert wrong["saved"]["count"]["item"] == "Neem oil"          # says which item it landed on
+    inventory_store.used("Neem oil", "1 bottle")
+    assert "29" in on_hand("Neem oil")
+    saver("undo", change_id=wrong["id"])
+    assert "2 bottles" in on_hand("Neem oil")
+
+
+def test_a_failed_completion_saves_no_count(saver):
+    assert "not open" in saver("complete_task", task_id=7, item="twine", amount="3 rolls")
+    assert "Nothing called" in on_hand("twine")
+
+
+def test_retries_are_one_change_and_an_open_task_is_not_doubled(saver):
+    first = saver("count", item="twine", amount="3 rolls", request_id="same")
+    assert saver("count", item="twine", amount="3 rolls", request_id="same") == first
+    assert "different change" in saver("count", item="twine", amount="4 rolls", request_id="same")
+    saver("count", item="twine", amount="3 rolls")                # a later identical count is real
+    assert len(saver("saved")["items"]) == 2
+    saver("add_task", task="Buy twine")
+    assert "Already there" in saver("add_task", task="buy twine")
+
+
+def test_saving_directly_never_reaches_past_tasks_and_counts(saver, db):
+    for bad in (
+        saver("add_task", task="Give Juniper her medication"),
+        saver("count", item="ibuprofen", amount="12"),
+        saver("add_task", task="x", outcome="y"),
+        saver("complete_task", task_id=1, item="twine"),
+        saver("count", item="twine", amount="3", request_id="bad id!"),
+    ):
+        assert bad.startswith("Error")
+    assert saver("propose", batch=BATCH)["status"] == "pending"   # people, links and facts wait
+    assert saver("directory")["items"] == []
+    approved = saver("pending")["items"][0]
+    household.decide(approved, True)
+    assert "Only a saved change" in saver("undo", change_id=approved["id"])
+    saver("complete_task", task_id=approved["id"], outcome="done")   # it may finish a reviewed task
+
+
+def test_only_save_mode_saves_directly(saver, monkeypatch):
+    for mode in ("propose", "read"):
+        monkeypatch.setenv("HESTIA_MCP_HANDOFF", mode)
+        assert saver("add_task", task="Sweep").startswith("Error")
+        assert saver("undo", change_id=1).startswith("Error")
+        assert "add_task" not in json.dumps(mcp_server._tool_list())
+    monkeypatch.setenv("HESTIA_MCP_HANDOFF", "save")
+    monkeypatch.setenv("HESTIA_MODULES", "records")               # no inventory on this box
+    assert saver("count", item="twine", amount="3").startswith("Error")
+    assert "recognized" in saver("complete_task", task_id=1, item="twine", amount="3")
+
+
+def test_no_audit_line_no_save(saver, monkeypatch, tmp_path):
+    monkeypatch.setattr(mcp_server, "AUDIT", tmp_path)
+    assert "audit" in saver("add_task", task="Sweep") and "audit" in saver("undo", change_id=1)
+    assert saver("open")["items"] == []
+
+
+def test_the_reviewer_can_leave_one_pending_and_reach_the_next(db, monkeypatch, capsys):
+    import review_household
+
+    household.propose("a", "one", {"fact": "first"})
+    household.propose("a", "two", {"fact": "second"})
+    answers = iter(["", "approve"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    review_household.main()
+    assert household.read("approved")["items"][0]["batch"]["fact"] == "first"
+    assert household.read("pending")["items"][0]["batch"]["fact"] == "second"

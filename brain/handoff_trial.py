@@ -9,7 +9,7 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["new", "read", "propose", "review"])
+    parser.add_argument("mode", choices=["new", "read", "propose", "save", "review"])
     parser.add_argument("root", nargs="?", type=Path)
     args = parser.parse_args()
     if args.mode == "new":
@@ -27,7 +27,7 @@ def main():
     env = {
         "HOME": root,
         "HESTIA_ROOT": root,
-        "HESTIA_MODULES": "records",
+        "HESTIA_MODULES": "records,inventory",
         "HESTIA_PERSON": "trial",
         "PYTHONUTF8": "1",
     }

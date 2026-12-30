@@ -85,6 +85,40 @@ CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind);
 CREATE INDEX IF NOT EXISTS idx_entities_name ON entities(name);
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(due_at);
+CREATE TABLE IF NOT EXISTS entity_history (  -- every change upsert_entity makes, so one can be undone
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  who TEXT NOT NULL,
+  source TEXT NOT NULL,            -- told | inferred | undo
+  why TEXT NOT NULL DEFAULT '',    -- the evidence behind an inferred write
+  entity_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  created INTEGER NOT NULL,        -- 1 when this change made the entity
+  changes TEXT NOT NULL,           -- {attr: {"before": v, "after": v}}; a missing side = not set
+  aliases TEXT NOT NULL,           -- aliases this change added
+  undone_at TEXT,
+  undone_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_entity_history ON entity_history(entity_id);
+CREATE TABLE IF NOT EXISTS inferred (  -- guesses, never facts: inferred.py owns this table
+  id INTEGER PRIMARY KEY,
+  who TEXT NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  field TEXT NOT NULL,             -- '' = the thing exists; else one attribute
+  value TEXT NOT NULL,
+  evidence TEXT NOT NULL,          -- JSON [{"day", "said"}], newest last
+  first_at TEXT NOT NULL,
+  last_at TEXT NOT NULL,
+  status TEXT NOT NULL,            -- inferred | kept | confirmed | corrected | undone | dropped | faded
+  reason TEXT NOT NULL DEFAULT '', -- why the review settled it
+  change_id INTEGER,               -- the entity_history row that kept it
+  reviewed_at TEXT,
+  question TEXT,                   -- a follow-up held until the thing comes up again
+  asked INTEGER NOT NULL DEFAULT 0,
+  asked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_inferred_status ON inferred(status);
 CREATE TABLE IF NOT EXISTS model_jobs (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL,              -- which finisher takes the answer (model_jobs.FINISHERS)
@@ -155,24 +189,137 @@ def _row_entity(r: sqlite3.Row) -> dict:
 # ----- entities ------------------------------------------------------------
 
 def upsert_entity(kind: str, name: str, aliases: list[str] | None = None,
-                  attrs: dict | None = None) -> dict:
-    """Create or update an entity (merging attrs); register its name + aliases."""
+                  attrs: dict | None = None, *, source: str = "told", who: str | None = None,
+                  why: str = "", exact: bool = False) -> dict:
+    """Create or update an entity (merging attrs); register its name + aliases.
+
+    Whatever changed is written to entity_history in the same transaction, so undo_change() can
+    take it back. `source` is 'told' (a person said it, as far as the calling window reports) or
+    'inferred'. A told write also settles what was only inferred about the same thing. `exact`
+    skips the loose name match, for callers nobody is watching."""
     with _conn() as c:
-        existing = resolve(name, conn=c)
-        if existing and existing["kind"] == kind:
-            merged = {**existing["attrs"], **(attrs or {})}
-            c.execute("UPDATE entities SET attrs=? WHERE id=?", (json.dumps(merged), existing["id"]))
-            eid = existing["id"]
+        c.execute("BEGIN IMMEDIATE")
+        return _upsert(c, kind, name, aliases, attrs, source, who, why, exact)
+
+
+def _upsert(c: sqlite3.Connection, kind: str, name: str, aliases: list[str] | None, attrs: dict | None,
+            source: str, who: str | None, why: str, exact: bool) -> dict:
+    """upsert_entity inside a caller's transaction."""
+    existing = resolve(name, conn=c, kind=kind if exact else None)
+    created = not (existing and existing["kind"] == kind)
+    old = {} if created else existing["attrs"]
+    merged = {**old, **(attrs or {})}
+    if created:
+        eid = c.execute("INSERT INTO entities(kind,name,attrs,created_at) VALUES(?,?,?,?)",
+                        (kind, name, json.dumps(merged), _now())).lastrowid
+    else:
+        eid = existing["id"]
+        c.execute("UPDATE entities SET attrs=? WHERE id=?", (json.dumps(merged), eid))
+    added = []
+    for a in {name, *(aliases or [])}:
+        a = a.strip().lower()
+        if a and c.execute("INSERT OR IGNORE INTO aliases(alias,entity_id) VALUES(?,?)", (a, eid)).rowcount:
+            added.append(a)
+    row = _row_entity(c.execute("SELECT * FROM entities WHERE id=?", (eid,)).fetchone())
+    changes = {k: ({"before": old[k]} if k in old else {}) | {"after": v}
+               for k, v in merged.items() if k not in old or old[k] != v}
+    if created or changes or added:
+        row["change"] = _record_change(c, row, source, who, why, created, changes, added)
+    if source == "told":
+        _settle_inferred(c, {row["name"].lower(), name.strip().lower()}, attrs or {})
+    return row
+
+
+def _record_change(c: sqlite3.Connection, ent: dict, source: str, who: str | None, why: str,
+                   created: bool, changes: dict, aliases: list[str]) -> int:
+    return c.execute(
+        "INSERT INTO entity_history(at,who,source,why,entity_id,name,created,changes,aliases) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        (_now(), who or config.person() or "household", source, why, ent["id"], ent["name"],
+         int(created), json.dumps(changes), json.dumps(aliases))).lastrowid
+
+
+def _settle_inferred(c: sqlite3.Connection, names: set[str], attrs: dict) -> None:
+    """A person's word outranks a guess: matching guesses become confirmed, differing ones
+    corrected, and a held question about the thing is dropped once they have described it."""
+    marks = ",".join("?" * len(names))
+    for r in c.execute(f"SELECT id,field,value FROM inferred WHERE lower(name) IN ({marks}) "
+                       "AND status IN ('inferred','kept')", tuple(names)).fetchall():
+        if r["field"] and r["field"] not in attrs:
+            continue
+        same = not r["field"] or str(attrs[r["field"]]).strip().casefold() == r["value"].casefold()
+        c.execute("UPDATE inferred SET status=? WHERE id=?", ("confirmed" if same else "corrected", r["id"]))
+    if attrs:
+        c.execute(f"UPDATE inferred SET question=NULL WHERE lower(name) IN ({marks})", tuple(names))
+
+
+def entity_changes(name: str | None = None, limit: int = 20) -> list[dict]:
+    """Changes to entities, newest first."""
+    with _conn() as c:
+        q, args = "SELECT * FROM entity_history", ()
+        if name:
+            ent = resolve(name, conn=c)
+            q, args = q + " WHERE entity_id=? OR lower(name)=lower(?)", (ent["id"] if ent else -1, name)
+        rows = c.execute(q + " ORDER BY id DESC LIMIT ?", (*args, limit)).fetchall()
+    return [{**dict(r), "changes": json.loads(r["changes"]), "aliases": json.loads(r["aliases"])} for r in rows]
+
+
+def undo_change(change_id: int, who: str | None = None) -> dict:
+    """Take back one change and leave everything written since alone. Refused, with nothing
+    written, when a later change touched the same attribute, or when the change made the entity
+    and something else now depends on it."""
+    with _conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        return _undo(c, change_id, who or config.person() or "household")
+
+
+def _undo(c: sqlite3.Connection, change_id: int, who: str) -> dict:
+    """undo_change inside a caller's transaction. Everything is checked before the first write, so
+    a caller may catch the refusal and carry on."""
+    h = c.execute("SELECT * FROM entity_history WHERE id=?", (change_id,)).fetchone()
+    if h is None:
+        raise LookupError(f"No change #{change_id}.")
+    if h["source"] == "undo":
+        raise ValueError(f"Change #{change_id} is itself an undo.")
+    if h["undone_at"]:
+        raise ValueError(f"Change #{change_id} was already undone.")
+    row = c.execute("SELECT * FROM entities WHERE id=?", (h["entity_id"],)).fetchone()
+    if row is None:
+        raise ValueError(f"{h['name']} is no longer on record.")
+    ent, changes, aliases = _row_entity(row), json.loads(h["changes"]), json.loads(h["aliases"])
+    attrs = dict(ent["attrs"])
+    for k, ch in changes.items():
+        if k not in attrs or attrs[k] != ch["after"]:
+            raise ValueError(f"{ent['name']}'s {k} changed after #{change_id}; undo the later change first.")
+        if "before" in ch:
+            attrs[k] = ch["before"]
         else:
-            cur = c.execute("INSERT INTO entities(kind,name,attrs,created_at) VALUES(?,?,?,?)",
-                            (kind, name, json.dumps(attrs or {}), _now()))
-            eid = cur.lastrowid
-        for a in {name, *(aliases or [])}:
-            a = a.strip().lower()
-            if a:
-                c.execute("INSERT OR IGNORE INTO aliases(alias,entity_id) VALUES(?,?)", (a, eid))
-        row = c.execute("SELECT * FROM entities WHERE id=?", (eid,)).fetchone()
-        return _row_entity(row)
+            del attrs[k]
+    if h["created"]:
+        if _entity_in_use(c, ent["id"], change_id) or attrs:
+            raise ValueError(f"{ent['name']} has other records now, so #{change_id} can't be undone whole.")
+        c.execute("DELETE FROM aliases WHERE entity_id=?", (ent["id"],))
+        c.execute("DELETE FROM entities WHERE id=?", (ent["id"],))
+    else:
+        c.execute("UPDATE entities SET attrs=? WHERE id=?", (json.dumps(attrs), ent["id"]))
+        for a in aliases:
+            c.execute("DELETE FROM aliases WHERE alias=? AND entity_id=?", (a, ent["id"]))
+    back = {k: ({"before": ch["after"]} | ({"after": ch["before"]} if "before" in ch else {}))
+            for k, ch in changes.items()}
+    _record_change(c, ent, "undo", who, f"undid #{change_id}", False, back, [])
+    c.execute("UPDATE entity_history SET undone_at=?, undone_by=? WHERE id=?", (_now(), who, change_id))
+    c.execute("UPDATE inferred SET status='undone' WHERE change_id=?", (change_id,))
+    return {"undid": change_id, "name": ent["name"], "removed": bool(h["created"])}
+
+
+def _entity_in_use(c: sqlite3.Connection, eid: int, change_id: int) -> bool:
+    if c.execute("SELECT 1 FROM events WHERE entity_id=? UNION ALL "
+                 "SELECT 1 FROM relations WHERE from_id=? OR to_id=? UNION ALL "
+                 "SELECT 1 FROM entity_history WHERE entity_id=? AND id!=? AND undone_at IS NULL AND source!='undo'",
+                 (eid, eid, eid, eid, change_id)).fetchone():
+        return True
+    docs = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='house_docs'").fetchone()
+    return bool(docs and c.execute("SELECT 1 FROM house_docs WHERE about_id=?", (eid,)).fetchone())
 
 
 # Filler words stripped before the kind-scoped fuzzy match below, so a spoken "the hot pepper

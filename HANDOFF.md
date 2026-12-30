@@ -76,7 +76,7 @@ a model understands the tool.
 
 ## Contract and limits
 
-The opt-in `HESTIA_MCP_HANDOFF=read` or `propose` profile replaces the whole
+The opt-in `HESTIA_MCP_HANDOFF=read`, `propose` or `save` profile replaces the whole
 operator tool list with `household`. The records module must be enabled. The
 default operator server is unchanged. The trial launcher selects this profile
 and a fixed trial identity. A configured shared profile exposes names and links
@@ -100,6 +100,28 @@ transition together. Facts and open steps live in the shared proposal history.
 This first trial does not merge calendar identities, import existing memory,
 schedule reminders or reconcile contradictory facts automatically.
 
+## Direct saves
+
+`HESTIA_MCP_HANDOFF=save` does everything `propose` does, and also lets a client save tasks and
+counts without review (operator decision, 2026-12-30). An existing `propose` setup is unchanged.
+
+| Action | Effect |
+| --- | --- |
+| `add_task` | Opens a shared task. |
+| `complete_task` | Closes an open task, with an optional outcome and an optional count, in one commit. |
+| `count` | Records how much of a supply is there now, in the inventory. Needs the inventory module. |
+| `undo` | Takes one of these back by ID. A closed task reopens and its count is removed. Purchases, uses and later counts stay. |
+
+Names, links and facts still wait for a person. Tasks and counts that mention health or medicine
+are refused and go through `propose`; the word list behind that is a backstop, not a proof. What a
+client saved reads back as `reviewed: false`, and `saved` lists it. Retrying a request ID returns
+the first receipt. Undoing a task that was finished means undoing the completion first. A
+completion that a person approved can't be undone here.
+
+An item is matched the way `inventory` matches it, so "neem" can land on "Neem oil". The receipt
+names the item it used. The profile shows the counts saved through it, not the rest of the
+inventory. To run the trial this way, use `save` in place of `propose` in the registration.
+
 ## Optional message flag experiment
 
 Run the baseline without a hook first. A useful hook would flag a user message
@@ -109,6 +131,35 @@ quoted material and assistant text. A flag alone grants no authority to save or
 propose anything. When intent is unclear, ask before sharing. Compare missed
 updates, unnecessary interruptions and repeated questions on the same scenario.
 Only add a harness dependency if the improvement warrants it.
+
+## Claude run, 2026-12-30
+
+**Passed, with caveats.** Two fresh Claude Sonnet sessions, same prompts, same tool, unchanged
+server at revision `899468e`.
+
+- The first proposed Maya, Pickle, the care link, the diet and the shelf check in one correct batch,
+  then Friday as a separate proposal.
+- The second recovered all of it on its first answer, including Friday awaiting review. It then
+  proposed "two tins left" and closed the right step by its ID, first try.
+- After approving the follow-up: one pair of linked records, the new fact, no open step, Friday still
+  pending. No duplicates, no repeated questions, nothing unreviewed in approved state.
+
+So the interface is usable as it stands. The local models' failures below are about what they
+need from it, and a combined review read is still worth testing for them.
+
+The caveats: one run. Claude reached the server through a small command-line wrapper, not a
+registered MCP client, and its shell was not removed, only ruled out by instruction. The two
+messages in each session came one after the other with no person between, so Friday was proposed
+before the first batch was approved. Review was done by calling `household.decide` directly,
+because `review_household.py` stopped at the first proposal left pending. It now moves on to the next.
+
+**Again with direct saves, the same day. Passed, same caveats.** Two more fresh sessions used `save`
+mode. The shelf check was saved as a task and closed with a count of two tins, with no approval.
+Told "I was looking at the wrong shelf", the second session undid it, which reopened the task and
+removed the count. A person had two decisions left: the batch about Maya and Pickle, and Friday.
+Before, it was three. Each session had one call refused over `request_id`: missing on `add_task`,
+unwanted on `undo`. The guide now asks for it and `undo` ignores it. That fix has a test but was not
+part of the run.
 
 ## First local trial, 2026-12-29
 
