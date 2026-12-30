@@ -10,12 +10,16 @@ import modules
 def main():
     if not modules.module_on("records"):
         raise SystemExit("Records disabled.")
+    left = set()  # left pending this time, so the ones behind them can still be reached
     while True:
-        pending = household.read("pending")["items"]
-        if not pending:
-            print("No pending changes.")
+        offset, item = 0, None
+        while item is None and offset is not None:
+            page = household.read("pending", offset)
+            item = next((r for r in page["items"] if r["id"] not in left), None)
+            offset = page.get("next_offset")
+        if item is None:
+            print("No more pending changes." if left else "No pending changes.")
             return
-        item = pending[0]
         print(
             "Shared with all household clients if approved. Review these data fields:"
         )
@@ -37,9 +41,12 @@ def main():
                     step["batch"]["next_step"] if step else "No matching open task"
                 ),
             )
-        answer = input("Type approve, reject, or Enter to leave pending: ").strip()
-        if answer not in ("approve", "reject"):
+        answer = input("Type approve, reject, stop, or Enter to leave pending: ").strip()
+        if answer == "stop":
             return
+        if answer not in ("approve", "reject"):
+            left.add(item["id"])
+            continue
         household.decide(item, answer == "approve")
         print("Approved." if answer == "approve" else "Rejected.")
 

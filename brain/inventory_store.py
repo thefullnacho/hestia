@@ -327,6 +327,42 @@ def counted(name: str, amount: str) -> str:
     return f"Logged the count for {item['name']}. Now: {status_of(item)}"
 
 
+def count_in(c, name: str, amount: str, who: str) -> dict:
+    """Record how much is there now inside a caller's transaction: {"item", "event", "change"}.
+    take_back() removes it again. household.py saves an agent's count this way, in one commit
+    with the task it finishes."""
+    none = amount.strip().lower() in ("none", "zero", "0", "nothing")
+    a = {**parse_amount(amount), **({"qty": 0.0, "vague": False} if none else {})}
+    item = store.resolve(name, conn=c, kind=KIND, fuzzy=True)
+    attrs = {} if (item or {"attrs": {}})["attrs"].get("unit") or not a["unit"] else {"unit": a["unit"]}
+    if item is None and (cat := category_of(name)[0]):
+        attrs["category"] = cat
+    change = None
+    if item is None or attrs:
+        item = store._upsert(c, KIND, item["name"] if item else name, None, attrs, "told", who, "", True)
+        change = item.get("change")
+    if a["qty"] is not None and not a["unit"]:
+        a["unit"] = item["attrs"].get("unit")
+    now = store._now()
+    event = c.execute(
+        "INSERT INTO events(ts,kind,entity_id,action,detail,attrs,created_at) VALUES(?,?,?,?,?,?,?)",
+        (now, EVENT, item["id"], "counted", a["said"],
+         json.dumps({"op": "counted", **{k: a[k] for k in ("qty", "unit", "approx", "said")}}), now)).lastrowid
+    return {"item": item["name"], "event": event, "change": change}
+
+
+def take_back(c, done: dict, who: str) -> None:
+    """Undo count_in(). Counts and uses logged since then stay; so does the item if anything
+    else refers to it now."""
+    row = c.execute("DELETE FROM events WHERE id=? AND kind=? AND action='counted' RETURNING entity_id",
+                    (done["event"], EVENT)).fetchone()
+    if done["change"] and row and not _events(c, row["entity_id"]):
+        try:
+            store._undo(c, done["change"], who)
+        except (LookupError, ValueError):
+            pass
+
+
 def moved(name: str, location: str) -> str:
     item = find_item(name)
     if item is None:

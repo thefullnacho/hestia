@@ -35,7 +35,7 @@ ASK_GAP_DAYS = 7        # and how far apart
 
 # Code reads these attributes to decide when to remind someone (records_store.due_assets).
 _SCHEDULES = re.compile(r"interval|service|schedule|remind|due", re.I)
-_HEALTH = re.compile(r"\b(?:insulin|inhaler|epi-?pen|cpap|pacemaker|prescriptions?|medications?|medicines?|"
+HEALTH = re.compile(r"\b(?:insulin|inhaler|epi-?pen|cpap|pacemaker|prescriptions?|medications?|medicines?|"
                      r"dos(?:e|age)s?|diagnos\w+|allerg\w+|disease|illness|pregnan\w+)\b", re.I)
 
 SCHEMA = {"type": "function", "function": {
@@ -117,7 +117,7 @@ def save(name: str, evidence: str, field: str | None = None, value: str | None =
         raise ValueError(f"kind must be one of {', '.join(KINDS)}.")
     if _SCHEDULES.search(field):
         raise ValueError("that attribute sets reminders, so a person has to say it (records remember).")
-    if _HEALTH.search(f"{name} {field} {value} {question or ''}") or inventory_store.category_of(name)[0] == "medicine":
+    if HEALTH.search(f"{name} {field} {value} {question or ''}") or inventory_store.category_of(name)[0] == "medicine":
         raise ValueError("health and medicine are not inferred. Nothing was saved.")
     now = _now()
     stamp, note = now.isoformat(timespec="seconds"), {"day": now.date().isoformat(), "said": said}

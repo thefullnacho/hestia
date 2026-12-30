@@ -12,7 +12,7 @@ in `SECURITY.md`.
 [Principles](README.md#principles) and [backend direction](BACKEND.md) describe how
 household context should survive a change of agent. The reminder list now uses a shared read with
 process-scoped visibility. Device delivery is unchanged. Over MCP, agents can now save
-[inferred facts](BACKEND.md#inferred-writes) about the house's things without asking.
+[inferred facts](BACKEND.md#inferred-writes) about the house's things without asking, and in the handoff's `save` mode tasks and counts too.
 
 ## Current state
 
@@ -33,8 +33,8 @@ process-scoped visibility. Device delivery is unchanged. Over MCP, agents can no
 ## Next action
 
 The [first trial](HANDOFF.md#first-local-trial-2026-12-29) failed. Both fresh models
-missed pending review and struggled to propose completion. Test returning both
-queues together and a focused completion operation, then repeat the same trial.
+missed pending review and struggled to propose completion. A focused completion operation now
+exists in [`save` mode](HANDOFF.md#direct-saves). Repeat the trial on the local models with it.
 A [Claude run](HANDOFF.md#claude-run-2026-12-30) of the same trial passed on the unchanged server.
 Enable `hestia-inferred-review.timer` and check its verdicts with the local model, which has not
 been tried on them yet. Pause new built-in agent-loop development. Keep existing clients working and

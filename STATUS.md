@@ -7,6 +7,15 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-30 - Handoff tasks and counts save directly
+
+- `HESTIA_MCP_HANDOFF=save` lets an agent add a task, finish one and record a count
+  [without approval](HANDOFF.md#direct-saves), each undoable. Names, links and facts still wait for a person.
+- Two fresh Claude sessions passed the handoff trial this way, including an undo.
+- The reviewer moves on to the next proposal when one is left pending.
+- Before a pilot gets `save`, web content an agent read has to be kept from causing writes
+  ([SECURITY.md](SECURITY.md#shared-household-trial)).
+
 ## 2026-12-30 - Inferred writes with undo
 
 - The [handoff trial](HANDOFF.md#claude-run-2026-12-30) passed with Claude on the unchanged server.

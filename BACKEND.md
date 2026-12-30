@@ -84,6 +84,9 @@ nightly review and the undo limit what a wrong one costs.
 
 The built-in loop does not get the tool. Its note-taker still proposes to the memory inbox.
 
+**Tasks and counts** passed between agents follow the same idea with less ceremony: in the handoff's
+`save` mode they apply at once, marked unreviewed, with undo. See [direct saves](HANDOFF.md#direct-saves).
+
 ## First migration, pending reminders
 
 [The shared read](brain/reminder_reads.py) accepts a database connection and a

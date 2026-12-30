@@ -353,3 +353,11 @@ trial. Keep review in a trusted terminal outside the agent. A client that can
 run commands as the reviewer or edit the database can bypass that separation.
 Proposal attempts are audited locally, including their arguments. Rejection
 does not erase the audit log or the stored proposal. No chat hook is installed.
+
+In `save` mode a client also saves tasks and counts without review. Each is audited first,
+marked `reviewed: false` and undoable. The server cannot tell whether the client read a web page
+or a document before it saved something. The built-in loop can, and blocks those writes. So a page
+could get a task planted that another agent later picks up as open work. The guide tells clients
+not to save what only a page asked for, and to check with the person before acting on unreviewed
+work outside the tool. That is an instruction, not a control. Until there is one, use `save` only
+with clients you run yourself, not on a pilot household.
