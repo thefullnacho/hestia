@@ -1,6 +1,6 @@
 # CURRENT
 
-Snapshot: 2026-12-27
+Snapshot: 2026-12-29
 
 ## Purpose
 
@@ -31,8 +31,10 @@ process-scoped visibility. Writes and device delivery are unchanged.
 
 ## Next action
 
-Configure automatic 75% handover triggering in the harness, or continue using `wrap handover`
-manually.
+Run the [fresh agent handoff trial](HANDOFF.md) with a clean second model.
+Pause new built-in agent-loop development. Keep existing clients working and
+prioritize the shared backend. Measure repeat questions and missed updates
+before deciding whether a harness should flag messages.
 
 ## Context recovery
 

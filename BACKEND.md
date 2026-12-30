@@ -5,7 +5,9 @@ while a garden project is in progress. The new agent should be able to find the
 approved plan, the supplies on hand and the next reminder, subject to the same
 permissions. The reminder must still fire if nobody opens a chat.
 
-This is a design direction. The built-in brain remains the default. The proposal leaves the current network and permission boundaries in place.
+The [fresh agent handoff](HANDOFF.md) is the first product test. New agent-loop
+work is paused. The built-in brain remains available as a client. The shared
+backend owns discovery, approval and continuity across clients.
 
 ## What already works
 

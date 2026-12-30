@@ -333,3 +333,14 @@ not how you get it. Scan yourself from outside.
 
 This is a personal/self-hosted project, not a hosted service. If you find a security issue, please
 open a **private** GitHub security advisory on the repository rather than a public issue.
+
+## Shared household trial
+
+The [handoff trial](HANDOFF.md) runs over local stdio with a separate temporary
+store. Its explicit read or proposal profile replaces the operator tools, even
+when operator writes are enabled. All participants can see the shared directory,
+links, approved changes and pending proposals. Use fictional information in the
+trial. Keep review in a trusted terminal outside the agent. A client that can
+run commands as the reviewer or edit the database can bypass that separation.
+Proposal attempts are audited locally, including their arguments. Rejection
+does not erase the audit log or the stored proposal. No chat hook is installed.

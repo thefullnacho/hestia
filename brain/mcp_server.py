@@ -42,6 +42,7 @@ from pathlib import Path
 
 import config  # puts brain/ on sys.path + owns paths
 import modules
+import household_mcp
 import tools
 from tool_contract import validate
 
@@ -90,13 +91,21 @@ MCP_ONLY = {"recipe_review": RECIPE_REVIEW}
 GATES = {**READ_ONLY, "recipe_review": ("action", ("pending", "show"))}
 
 
+def handoff_enabled() -> bool:
+    return "HESTIA_MCP_HANDOFF" in os.environ
+
+
 def writes_enabled() -> bool:
+    if handoff_enabled():
+        return os.environ["HESTIA_MCP_HANDOFF"] == "propose"
     return os.environ.get("HESTIA_MCP_WRITES", "") not in ("", "0", "false", "False")
 
 
 def _exposed() -> list[dict]:
     """The OpenAI-format schemas on offer right now. Read-only narrows each gated tool's action
     enum to its reading actions, and says so in the description."""
+    if handoff_enabled():
+        return household_mcp.schemas(writes_enabled())
     out = []
     for schema in [*tools.SCHEMAS, *MCP_ONLY.values()]:
         name = schema["function"]["name"]
@@ -146,6 +155,8 @@ def _audit(name: str, args: dict) -> str | None:
 
 def _call(name, args) -> tuple[str, bool]:
     """Run one tool call. Returns (text, is_error); never raises."""
+    if handoff_enabled():
+        return household_mcp.call(name, args, writes_enabled(), _audit)
     schemas = _exposed()
     if name not in {s["function"]["name"] for s in schemas}:
         return f"Error: no such tool '{name}' on this server.", True
@@ -216,19 +227,27 @@ def handle(msg: dict) -> dict | None:
     if method == "initialize":
         ask = params.get("protocolVersion")
         mode = "read-write" if writes_enabled() else "read-only"
+        if handoff_enabled():
+            mode = "proposals only" if writes_enabled() else "read-only"
+            instructions = f"Shared household ({mode}). " + (household_mcp.GUIDE if _exposed() else "Records disabled.")
+        else:
+            instructions = f"Hestia's own tools, the same ones the home brain uses ({mode})."
+            if writes_enabled():
+                instructions += " A tie logged here files its pregnancy-check and whelp-watch reminders."
         return ok({"protocolVersion": ask if ask in PROTOCOLS else PROTOCOLS[0],
                    "capabilities": {"tools": {"listChanged": False}},
                    "serverInfo": SERVER,
-                   "instructions": (f"Hestia's own tools, the same ones the home brain uses ({mode})."
-                                    + (" A tie logged here files its pregnancy-check and whelp-watch reminders."
-                                       if writes_enabled() else ""))})
+                   "instructions": instructions})
     if method == "ping":
         return ok({})
     if method == "tools/list":
         return ok({"tools": _tool_list()})
     if method == "tools/call":
         text, is_error = _call(params.get("name"), params.get("arguments") or {})
-        return ok({"content": [{"type": "text", "text": text}], "isError": is_error})
+        result = {"content": [{"type": "text", "text": text}], "isError": is_error}
+        if handoff_enabled() and not is_error:
+            result["structuredContent"] = json.loads(text)
+        return ok(result)
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {method}"}}
 
 
@@ -261,6 +280,8 @@ def main() -> int:
         stream.reconfigure(encoding="utf-8")
     out = sys.stdout
     sys.stdout = sys.stderr  # a stray print from a tool must never land in the protocol stream
+    if handoff_enabled() and os.environ["HESTIA_MCP_HANDOFF"] not in ("read", "propose"):
+        raise SystemExit("HESTIA_MCP_HANDOFF requires read or propose.")
     print(f"hestia-mcp: {'read-write' if writes_enabled() else 'read-only'}, "
           f"{len(_exposed())} tools, audit {AUDIT}", file=sys.stderr, flush=True)
     serve(sys.stdin, out)

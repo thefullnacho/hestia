@@ -7,6 +7,14 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-29 - Fresh agent handoff
+
+- Paused new agent-loop work. Existing clients keep running.
+- Added an isolated [MCP handoff trial](HANDOFF.md) with a shared directory,
+  linked records, reviewed proposals, replay protection and open steps.
+- 48 targeted tests passed. The independent model trial is still pending.
+  Measure recovery without a recap before experimenting with message flags.
+
 ## 2026-12-27 - Scoped reminder list
 
 [Shared read](BACKEND.md#first-migration-pending-reminders) wired into the brain tool and
