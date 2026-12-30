@@ -1,0 +1,10 @@
+[Unit]
+Description=Hestia inferred-fact triage — 11:15pm daily, before the journal
+
+[Timer]
+OnCalendar=*-*-* 23:15:00
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

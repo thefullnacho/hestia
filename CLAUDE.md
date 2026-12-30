@@ -59,12 +59,13 @@ bulk-touched. Control those one at a time, by name.
 | `brain/nfc.py`, `brain/whelp_form.py` | No-LLM capture surfaces: plain forms that POST straight to the stores. **Never** route these through the model |
 | `brain/here.py` | Place tags at `/here`: a tap shows the oldest open item labelled `@<place>`, or maintenance due there, and logs useful, not now or wrong. No model, sends nothing. The test of whether Hestia picks well before it may interrupt |
 | `brain/identify.py` | Species ID at `/identify`: the forager_ml router and experts on CPU, loaded from the field station checkout with its two-photo rule. No model. Keeps each sighting for a person to label (`sightings_store.py`, `/identify/review`): the local in-field dataset |
+| `brain/inferred.py`, `brain/inferred_review.py` | Guesses about the house's things: saved over MCP without asking, shown as inferred, triaged nightly by code then the model, undone by number. A held follow-up question is offered at most once a day. Every `upsert_entity` change is in `entity_history`. See BACKEND.md, "Inferred writes" |
 | `brain/mcp_server.py` | Stdio MCP server offering the same tool registry to the operator's Claude Code, or a household member's Claude Desktop (`HESTIA_PERSON` names them). Read-only unless `HESTIA_MCP_WRITES=1`; writes are audited with who. A tool added to `brain/tools/` must be classified in its `READ_ONLY` or `EXCLUDED`. `recipe_review` (chat approval of recipe drafts) lives only here, never in the brain |
 | `brain/*_store.py` | SQLite stores: records, memory, reminders, threads (chat history), feed (picks and reactions), goals (plans and steps), library (extension passages and their vectors), sightings (identified photos and their labels), all in `hestia.db` |
 | `brain/voice/` | Whisper STT, Chatterbox-Turbo TTS, Piper CPU fallback. Separate venv and pyproject |
 | `deploy/firewall/` | The network guard: the tailnet address answers only through Tailscale (an nftables table of its own) |
 | `deploy/pilot/` | A pilot household's Pi 5: `setup.sh` (phone mode, EmbeddingGemma on CPU, their own tailnet), the nightly USB backup, the runbook; `PROXMOX.md` for the same in a container on a household's own server |
-| `deploy/systemd/` | Units and timers: brain, ollama, briefing, journal, feed, reminders, garden-watch, puppy-watch, box-watch, backup, whisper, chatterbox, piper |
+| `deploy/systemd/` | Units and timers: brain, ollama, briefing, journal, inferred-review, feed, reminders, garden-watch, puppy-watch, box-watch, backup, whisper, chatterbox, piper |
 | `benchmarks/`, `brain/eval_*.py` | Model evaluation. `MODEL_EVAL.md` records results |
 
 Modules in `brain/` are flat and import each other flatly (`import config`, `import records_store`)
@@ -81,8 +82,12 @@ because the service runs with `WorkingDirectory=brain`. Keep it that way.
 3. **The brain has no application authentication of its own; Tailscale is the network
    authentication boundary.** It binds to a private address and is never exposed publicly. The
    phone connection is a superuser path and must remain behind that boundary.
-4. **The note-taker proposes, it does not write.** Durable facts land in an inbox for approval.
-   Keep that gate; changing it requires a human operator decision.
+4. **A guess is never stored as a fact without a label and an undo.** Agents may save what they
+   infer about the house's things without asking (`brain/inferred.py`, operator decision
+   2026-12-30): labelled, never acted on by code, triaged nightly, undoable by number. People,
+   animals, health and anything that sends a message or controls a device are outside that. The
+   built-in note-taker still only proposes to its inbox. Widening either requires a human
+   operator decision.
 5. **Outbound network calls are feature-specific operator decisions.** The model cannot add a new
    external destination on its own. `SECURITY.md` is the detailed reference for approved
    connections and their constraints. Crossing this policy requires a human operator decision.

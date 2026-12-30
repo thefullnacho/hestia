@@ -7,6 +7,19 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-30 - Inferred writes with undo
+
+- The [handoff trial](HANDOFF.md#claude-run-2026-12-30) passed with Claude on the unchanged server.
+- Agents can save [guesses about the house's things](BACKEND.md#inferred-writes) over MCP without asking:
+  labelled, never acted on, a follow-up question held for later, triaged nightly.
+- Every change to an entity's attributes is now kept with before and after, and can be undone
+  without losing later writes.
+- Tried with two fresh Claude sessions on a scratch house. At a failed print, the first saved "3D printer"
+  as inferred, held the make and model question and answered the person. In the second, a nozzle
+  order brought the question up, and the answer went to the record and settled the guess.
+- Not yet done: the review prompt has not been run on the household's local model, and
+  `hestia-inferred-review.timer` has to be enabled on the box.
+
 ## 2026-12-29 - First independent MCP handoff trial
 
 - [Trial results](HANDOFF.md#first-local-trial-2026-12-29) record two fresh local

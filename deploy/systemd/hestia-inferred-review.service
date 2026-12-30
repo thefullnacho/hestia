@@ -1,0 +1,11 @@
+[Unit]
+Description=Hestia — end-of-day triage of inferred facts (keep, leave or drop; never asks a person)
+After=network-online.target
+Wants=network-online.target
+# The model step failing leaves every guess labelled for tomorrow, but it should not fail unseen.
+OnFailure=hestia-alert@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/hestia/brain
+ExecStart=%h/.local/bin/uv run --project %h/hestia/brain python %h/hestia/brain/inferred_review.py

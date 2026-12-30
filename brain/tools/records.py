@@ -26,6 +26,7 @@ import re
 
 import breeding_followups
 import docs_store
+import inferred
 import records_store as store
 from tools.reminder import _MONTHS, parse_when
 
@@ -280,6 +281,13 @@ def _resume(name: str) -> str:
     return reply
 
 
+def _held(name: str) -> list[str]:
+    """The follow-up held for this thing, when this window may ask it (inferred.asking)."""
+    q = inferred.next_question(name) if inferred.asking else None
+    return [f"held question: {q} Ask it once, only if it fits what the person is doing now. Save the answer "
+            f"with records remember, name='{name}', kind='asset'. If they don't answer, let it go."] if q else []
+
+
 def execute(action: str, name: str | None = None, kind: str | None = None,
             aliases: list | None = None, attrs: dict | None = None,
             subject: str | None = None, did: str | None = None, detail: str | None = None,
@@ -426,6 +434,10 @@ def execute(action: str, name: str | None = None, kind: str | None = None,
             if not name:
                 return "Error: entity needs a name."
             p = store.entity_profile(name)
+            guess = None if p and p["name"].lower() == name.strip().lower() else inferred.find(name)
+            if guess and (not p or guess.lower() == name.strip().lower()):
+                return "\n  ".join([f"{guess}: not on record, only inferred", *inferred.describe(guess)]
+                                   + _held(guess))
             if not p:
                 return f"I don't have a record for '{name}'."
             out = [f"{p['name']} ({p['kind']})"]
@@ -440,11 +452,13 @@ def execute(action: str, name: str | None = None, kind: str | None = None,
                 out.append("  paired with: " + ", ".join(p["pairings"]) + tail)
             if p["relations"]:
                 out.append("  relations: " + "; ".join(f"{r['rel']} {r['other']}" for r in p["relations"]))
+            out += ["  " + line for line in inferred.describe(p["name"], p["attrs"])]
             for d in docs_store.docs_about(p["id"])[:5]:
                 out.append(f"  house {d['kind']} (kept {d['decided'][:10]}): {d['title']}. {d['body'][:400]}")
             if p["recent"]:
                 out.append("  recent: " + "; ".join(
                     f"{e['ts'][:10]} {e['kind']}" + (f" {e['action']}" if e["action"] else "") for e in p["recent"]))
+            out += ["  " + line for line in _held(p["name"])]
             return "\n".join(out)
 
         if action == "relate":

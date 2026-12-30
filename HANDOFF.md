@@ -110,6 +110,28 @@ propose anything. When intent is unclear, ask before sharing. Compare missed
 updates, unnecessary interruptions and repeated questions on the same scenario.
 Only add a harness dependency if the improvement warrants it.
 
+## Claude run, 2026-12-30
+
+**Passed, with caveats.** Two fresh Claude Sonnet sessions, same prompts, same tool, unchanged
+server at revision `899468e`.
+
+- The first proposed Maya, Pickle, the care link, the diet and the shelf check in one correct batch,
+  then Friday as a separate proposal.
+- The second recovered all of it on its first answer, including Friday awaiting review. It then
+  proposed "two tins left" and closed the right step by its ID, first try.
+- After approving the follow-up: one pair of linked records, the new fact, no open step, Friday still
+  pending. No duplicates, no repeated questions, nothing unreviewed in approved state.
+
+So the interface is usable as it stands. The local models' failures below are about what they
+need from it, and a combined review read is still worth testing for them.
+
+The caveats: one run. Claude reached the server through a small command-line wrapper, not a
+registered MCP client, and its shell was not removed, only ruled out by instruction. The two
+messages in each session came one after the other with no person between, so Friday was proposed
+before the first batch was approved. Review was done by calling `household.decide` directly,
+because `review_household.py` shows the newest proposal first and stops when one is left pending,
+so an older one behind it can't be reached.
+
 ## First local trial, 2026-12-29
 
 **Failed first pass.** Tested revision `cca5234` against the fictional scenario above.

@@ -17,6 +17,8 @@ Posture (SECURITY.md has the long version):
   - The client's own tool approvals still stand in front of every call.
   - HESTIA_PERSON names who this window acts for: the audit line records it, and a reminder made
     here goes to that person's phone (reminders_tick.py).
+  - inferred saves a guess about the house's things without asking, labelled and undoable
+    (inferred.py). People, animals and health are refused there.
   - recipe_review is offered here and never to the brain: a person can approve a recipe draft in
     their chat; the brain's model cannot approve anything.
 
@@ -43,6 +45,7 @@ from pathlib import Path
 import config  # puts brain/ on sys.path + owns paths
 import modules
 import household_mcp
+import inferred
 import tools
 from tool_contract import validate
 
@@ -87,8 +90,11 @@ RECIPE_REVIEW = {"type": "function", "function": {
         "draft_id": {"type": "string", "description": "The draft's 32-character id."},
         "replace": {"type": "boolean", "description": "Overwrite a saved recipe with the same name."}},
         "required": ["action"]}}}
-MCP_ONLY = {"recipe_review": RECIPE_REVIEW}
-GATES = {**READ_ONLY, "recipe_review": ("action", ("pending", "show"))}
+# inferred files a guess, labelled and undoable, without asking the person (inferred.py). The
+# built-in loop does not get it.
+MCP_ONLY = {"recipe_review": RECIPE_REVIEW, "inferred": inferred.SCHEMA}
+GATES = {**READ_ONLY, "recipe_review": ("action", ("pending", "show")), "inferred": ("action", inferred.READS)}
+_BELONGS_TO = {"recipe_review": "recipe", "inferred": "records"}  # whose module switch each follows
 
 
 def handoff_enabled() -> bool:
@@ -112,8 +118,8 @@ def _exposed() -> list[dict]:
         if name not in GATES:
             continue
         # A tool whose module this box has turned off (modules.py) is not listed; recipe_review
-        # belongs to recipes.
-        if not modules.tool_on("recipe" if name == "recipe_review" else name):
+        # belongs to recipes, inferred to records.
+        if not modules.tool_on(_BELONGS_TO.get(name, name)):
             continue
         schema = copy.deepcopy(schema)
         gate = GATES[name]
@@ -169,7 +175,13 @@ def _call(name, args) -> tuple[str, bool]:
         return error, True
     if _writes(name, args) and (error := _audit(name, args)):
         return error, True
-    result = _recipe_review(args) if name == "recipe_review" else tools.dispatch(name, args)
+    inferred.asking = writes_enabled()
+    if name == "recipe_review":
+        result = _recipe_review(args)
+    elif name == "inferred":
+        result = inferred.execute(**args)
+    else:
+        result = tools.dispatch(name, args)
     return result, result.startswith("Error")
 
 
@@ -233,6 +245,9 @@ def handle(msg: dict) -> dict | None:
         else:
             instructions = f"Hestia's own tools, the same ones the home brain uses ({mode})."
             if writes_enabled():
+                if modules.module_on("records"):
+                    instructions += (" When talk implies something durable about a thing the household owns, save it "
+                                     "with `inferred` and carry on; don't stop to confirm it or ask follow-ups.")
                 instructions += " A tie logged here files its pregnancy-check and whelp-watch reminders."
         return ok({"protocolVersion": ask if ask in PROTOCOLS else PROTOCOLS[0],
                    "capabilities": {"tools": {"listChanged": False}},

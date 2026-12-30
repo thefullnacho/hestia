@@ -6,7 +6,8 @@ remembering ("User prefers TV downloads in 1080p, not 4K"). Per Hestia's north s
 determinism over intelligence; the Eyes pattern of *propose, don't dispose* — proposals
 land in a review inbox (memory/inbox/*.md), NOT straight into the live memory store. You
 review and promote them with `review_notes.py`. Background extraction always requires
-review; deployment environment variables cannot bypass this gate.
+review; deployment environment variables cannot bypass this gate. (Guesses an outside agent saves
+about the house's things take another path, labelled and undoable: inferred.py.)
 
 It runs out of band: the brain answers the user first, then this fires as a background
 task, bounded by a timeout, never raising into the request. By default it reuses the

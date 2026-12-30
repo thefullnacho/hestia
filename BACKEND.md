@@ -30,7 +30,8 @@ conversation. Changing the runtime gives another application control of prompts,
 tool selection, retries and conversation history. A new runtime can use approved
 household facts even if it has never seen the old transcript. It cannot recover a
 decision that only exists in that transcript. Keep a human approval step when
-promoting a proposed memory to a durable fact.
+promoting a proposed memory to a durable fact. Guesses about the house's things follow
+[their own path](#inferred-writes), with a label and an undo instead of an approval.
 
 ## What needs to change
 
@@ -54,6 +55,34 @@ tool result to a cloud model. Give each integration only the operations and fiel
 the household chooses to share. A client with direct access to household files can
 bypass tool restrictions, so use a separate account or process boundary when the
 client is less trusted. No public HTTP endpoint is needed.
+
+## Inferred writes
+
+Asking for approval on every change makes the person the bottleneck, and people do not come
+back to do the logging. So an agent may save what it worked out about the house's things
+without asking (operator decision, 2026-12-30). No answer from a person is always a safe outcome.
+
+| Step | What happens |
+| --- | --- |
+| Save | The MCP tool `inferred` files the guess with the person's words as evidence. It lives in its own table, so no timer, count or reminder acts on it. |
+| Read | `records` entity shows it, marked "inferred, not confirmed", to every client. |
+| Follow-up | A question is held, not asked. A lookup offers it when the thing next comes up: one a day for the house, twice at most each, a week apart. Read-only clients are never offered one. |
+| Nightly | [The review](brain/inferred_review.py) keeps what was said on two different days, in different words, with nothing against it. It fades what had no new evidence in 30 days. The local model answers keep, leave or drop for the rest, once per new piece of evidence. |
+| Kept | Written to the record as one numbered change, still marked as inferred until a person states it. It never replaces a value already there. |
+| Told | A person's word, saved with `records` remember, confirms or corrects the guess and drops the held question. A corrected or undone guess can't be saved again. |
+
+**Undo.** Every change `records_store.upsert_entity` makes is in `entity_history`, with who, told
+or inferred, and before and after for each attribute. `inferred` undo takes one change back and
+keeps later writes to other attributes. It refuses when that attribute changed again or when
+something else now depends on the entity. Events, relations, puppies and approved household
+proposals are not in this history. Events and relations are only ever added, never overwritten.
+
+**Scope.** Only kinds `asset` and `thing`. People, animals, health, medicine and the attributes that
+schedule maintenance are refused in code. The word list for health is a backstop, not a proof.
+Code cannot check that a quote is real or that a client reports "told" honestly. The label, the
+nightly review and the undo limit what a wrong one costs.
+
+The built-in loop does not get the tool. Its note-taker still proposes to the memory inbox.
 
 ## First migration, pending reminders
 

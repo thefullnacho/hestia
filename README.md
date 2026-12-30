@@ -82,6 +82,8 @@ the long version; [MEMORY-DESIGN.md](MEMORY-DESIGN.md) covers the memory plan.)
   collar buttons, a weight box on each, and a birth form. No model in the path, because at
   3am every name in the house is one the model has never heard, and that is exactly when it
   says "logged" over an empty table
+- 23:15 — guesses agents saved during the day are triaged, without asking anyone: kept, dropped, or
+  left labelled (`brain/inferred_review.py`; [how it works](BACKEND.md#inferred-writes))
 - 23:45 — the nightly house journal writes itself from the day's records, and the household
   almanac page regenerates (`brain/journal.py`, `brain/almanac.py`); "how late was the last
   freeze this year?" is answerable by voice
