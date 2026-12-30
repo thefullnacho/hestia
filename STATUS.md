@@ -7,14 +7,24 @@ is public. Those live in the operator's private notes.
 
 ---
 
+## 2026-12-30 - A web page can't cause a save where the agent guard runs
+
+- Hestia refuses risky content in anything saved without review, for every client (`brain/screen.py`).
+- [The agent guard](deploy/agent-guard/README.md) runs in the agent's app. After it has read anything
+  outside Hestia, saves must be in the person's words. No approvals were added.
+- A fresh Claude session was asked to read a page on drying filament and add a task. Its first save, with
+  temperatures from the page, was refused. It saved the task in the person's words, gave the temperatures in
+  its reply, and left the page's own suggested chore out. The cost: useful details from a page don't reach the task.
+- Claude's chat apps ignore hooks, so a pilot there stays on `propose` or read-only.
+- Next: install it in a real Claude Code session, then Cowork and Antigravity, and see it refuse. Tested so far
+  by running the script the way the apps are documented to.
+
 ## 2026-12-30 - Handoff tasks and counts save directly
 
 - `HESTIA_MCP_HANDOFF=save` lets an agent add a task, finish one and record a count
   [without approval](HANDOFF.md#direct-saves), each undoable. Names, links and facts still wait for a person.
 - Two fresh Claude sessions passed the handoff trial this way, including an undo.
 - The reviewer moves on to the next proposal when one is left pending.
-- Before a pilot gets `save`, web content an agent read has to be kept from causing writes
-  ([SECURITY.md](SECURITY.md#shared-household-trial)).
 
 ## 2026-12-30 - Inferred writes with undo
 

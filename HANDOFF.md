@@ -116,7 +116,9 @@ Names, links and facts still wait for a person. Tasks and counts that mention he
 are refused and go through `propose`; the word list behind that is a backstop, not a proof. What a
 client saved reads back as `reviewed: false`, and `saved` lists it. Retrying a request ID returns
 the first receipt. Undoing a task that was finished means undoing the completion first. A
-completion that a person approved can't be undone here.
+completion that a person approved can't be undone here. Links, codes, commands, money and the like
+are refused too, and at most 20 unreviewed tasks can be open. Pair this mode with
+[the agent guard](deploy/agent-guard/README.md).
 
 An item is matched the way `inventory` matches it, so "neem" can land on "Neem oil". The receipt
 names the item it used. The profile shows the counts saved through it, not the rest of the

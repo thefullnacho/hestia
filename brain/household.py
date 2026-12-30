@@ -12,10 +12,12 @@ from datetime import datetime, timezone
 
 import inventory_store
 import records_store
+import screen
 from inferred import HEALTH
 
 KINDS = ("person", "pet", "place", "asset")
 PAGE = 20
+MAX_UNREVIEWED = 20  # open tasks saved without review, so nothing can bury the real ones
 DDL = """CREATE TABLE IF NOT EXISTS household_proposals(
     id INTEGER PRIMARY KEY, caller TEXT NOT NULL, request_id TEXT NOT NULL,
     payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
@@ -177,6 +179,10 @@ def save(caller, request_id, task=None, closes=None, outcome=None, item=None, am
         item and inventory_store.category_of(item)[0] == "medicine"
     ):
         raise ValueError("Health and medicine need a person's review. Use propose.")
+    if why := screen.refused(task, outcome, item, amount):
+        raise ValueError(
+            f"That mentions {why}, so it needs a person's review. Say it plainly without that, or use propose."
+        )
     payload = json.dumps(batch, sort_keys=True)
     with closing(records_store._conn()) as c, c:
         c.execute(DDL)
@@ -199,6 +205,14 @@ def save(caller, request_id, task=None, closes=None, outcome=None, item=None, am
             ).fetchone()
             if same:
                 raise ValueError(f"Already there as #{same['id']}.")
+        if task is not None:
+            waiting = c.execute(
+                f"SELECT COUNT(*) FROM household_proposals WHERE status='saved' AND {OPEN}"
+            ).fetchone()[0]
+            if waiting >= MAX_UNREVIEWED:
+                raise ValueError(
+                    f"{waiting} unreviewed tasks are already open. Finish or undo some first."
+                )
         if item is not None:
             batch["counted"] = inventory_store.count_in(c, item, amount, caller)
         row = c.execute(

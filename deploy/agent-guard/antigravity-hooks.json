@@ -1,0 +1,10 @@
+{
+  "hestia-guard": {
+    "PreInvocation": [
+      { "type": "command", "command": "python3 /absolute/path/to/hestia_guard.py antigravity", "timeout": 10 }
+    ],
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "python3 /absolute/path/to/hestia_guard.py antigravity", "timeout": 10 }] }
+    ]
+  }
+}

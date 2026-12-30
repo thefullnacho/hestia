@@ -355,9 +355,24 @@ Proposal attempts are audited locally, including their arguments. Rejection
 does not erase the audit log or the stored proposal. No chat hook is installed.
 
 In `save` mode a client also saves tasks and counts without review. Each is audited first,
-marked `reviewed: false` and undoable. The server cannot tell whether the client read a web page
-or a document before it saved something. The built-in loop can, and blocks those writes. So a page
-could get a task planted that another agent later picks up as open work. The guide tells clients
-not to save what only a page asked for, and to check with the person before acting on unreviewed
-work outside the tool. That is an instruction, not a control. Until there is one, use `save` only
-with clients you run yourself, not on a pilot household.
+marked `reviewed: false` and undoable.
+
+**A web page an agent read should not be able to cause a save.** The server cannot tell whether a
+client read a page before it saved something. The built-in loop can, and blocks those writes. For
+outside agents there are two layers, and neither asks a person anything:
+
+- **In Hestia, for every client** (`brain/screen.py`). A direct save or an inferred fact is refused if it
+  carries a link or an address, a phone number, a command, a password or code, money, words
+  aimed at an AI, or opening or disarming the house. At most 20 unreviewed tasks can be open.
+  This limits what a planted line can do. It does not stop a plausible false one such as "move
+  the ladder to the porch", and it is a word list, so it can be worded around.
+- **In the agent's app, where it runs hooks** ([the agent guard](deploy/agent-guard/README.md)). Once a
+  session has read anything outside Hestia, a save has to be in the person's own words. This does
+  stop most plausible false tasks. It covers Claude Code, and by their documentation Cowork and
+  Antigravity. **Claude's chat apps ignore hooks, so there it does nothing.**
+
+So give `save`, or `HESTIA_MCP_WRITES=1`, to a pilot household only in an app where the guard is
+installed and has been seen to refuse. For Claude chat use `propose` or read-only. The content check
+does not cover the operator profile's other writes (records, memory, reminders, lights); the
+guard does. What is left: text the person pasted, a page that reuses their words, and an agent
+acting on an unreviewed task with its own tools, which the guide tells it to check first.

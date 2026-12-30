@@ -1,0 +1,5 @@
+{
+  "name": "hestia-guard",
+  "version": "0.1.0",
+  "description": "Keeps web pages and documents an agent has read from causing saves in Hestia."
+}
